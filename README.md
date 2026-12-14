@@ -94,7 +94,7 @@ The deadbands prevent rapid relay cycling. In the temperature deadband, the heat
 
 ## State-colored climate history card
 
-The custom Lovelace card presents actual and target temperature and humidity in responsive, softly filled chart panels, with live readings next to each chart title. Temperature colors distinguish heater and fan on/off combinations. Humidity colors distinguish fan on/off and, when configured, mister on/off combinations. ApexCharts 4.7.0 is bundled with the integration under its MIT license.
+The custom Lovelace card presents actual and target temperature and humidity in responsive, softly filled chart panels, with live readings next to each chart title. When configured, room temperature is also shown as a dashed line on the temperature chart, with its current reading. Temperature colors distinguish heater and fan on/off combinations. Humidity colors distinguish fan on/off and, when configured, mister on/off combinations. ApexCharts 4.7.0 is bundled with the integration under its MIT license.
 
 The component serves both frontend files and automatically registers the card resource when Lovelace uses storage mode. For YAML-managed Lovelace resources, add it yourself:
 
@@ -105,7 +105,7 @@ lovelace:
       type: module
 ```
 
-In a storage-mode dashboard, add **Terrarium Condition History** from the card picker. Select the controller and optionally set the title and history period in the visual editor. The card discovers its temperature, humidity, target, heater, fan, and optional mister entities from the selected controller; no entity IDs need to be copied manually.
+In a storage-mode dashboard, add **Terrarium Condition History** from the card picker. Select the controller and optionally set the title and history period in the visual editor. The card discovers its temperature, optional room temperature, humidity, target, heater, fan, and optional mister entities from the selected controller; no entity IDs need to be copied manually.
 
 For YAML-managed dashboards, the equivalent minimal card configuration is:
 

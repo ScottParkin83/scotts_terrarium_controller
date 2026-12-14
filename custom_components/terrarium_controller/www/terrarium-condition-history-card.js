@@ -196,6 +196,32 @@ function buildSetpointSeries(history, entity, start, end) {
   return points;
 }
 
+function buildSensorSeries(history, entity, name, start, end) {
+  const states = normalizedStates(history[entity]);
+  const initialState = states.filter((state) => state.time < start).at(-1);
+  const numericValue = (rawValue) => {
+    if (rawValue === null || rawValue === undefined || rawValue === "") {
+      return null;
+    }
+    const number = Number(rawValue);
+    return Number.isFinite(number) ? number : null;
+  };
+  let value = initialState ? numericValue(initialState.state) : null;
+  const points = value === null ? [] : [[start, value]];
+
+  for (const state of states) {
+    if (state.time < start || state.time > end) {
+      continue;
+    }
+    value = numericValue(state.state);
+    points.push([state.time, value]);
+  }
+  if (value !== null && points[points.length - 1][0] < end) {
+    points.push([end, value]);
+  }
+  return { name, data: points };
+}
+
 function unitOf(hass, entity, fallback) {
   return hass.states[entity]?.attributes?.unit_of_measurement || fallback;
 }
@@ -249,21 +275,27 @@ function chartOptions({
     series,
     colors,
     stroke: {
-      curve: series.map((_item, index) =>
-        index === series.length - 1 ? "stepline" : "smooth"
+      curve: series.map((item) =>
+        item.name.startsWith("Target ") ? "stepline" : "smooth"
       ),
-      width: series.map((_item, index) =>
-        index === series.length - 1 ? 2 : 2.5
+      width: series.map((item) =>
+        item.name.startsWith("Target ") ? 2 : 2.5
       ),
-      dashArray: series.map((_item, index) =>
-        index === series.length - 1 ? 6 : 0
+      dashArray: series.map((item) =>
+        item.name.startsWith("Target ")
+          ? 6
+          : item.name === "Room temperature"
+            ? 4
+            : 0
       ),
       connectNullData: false,
     },
     fill: {
       type: "solid",
-      opacity: series.map((_item, index) =>
-        index === series.length - 1 ? 0 : 0.15
+      opacity: series.map((item) =>
+        item.name.startsWith("Target ") || item.name === "Room temperature"
+          ? 0
+          : 0.15
       ),
     },
     markers: { size: 0, hover: { size: 4 } },
@@ -371,6 +403,13 @@ class TerrariumConditionHistoryCard extends HTMLElement {
       throw new Error("mister_entity must be an entity ID when provided");
     }
     const misterEntity = config.mister_entity?.trim() || "";
+    if (
+      config.room_temperature_entity !== undefined &&
+      typeof config.room_temperature_entity !== "string"
+    ) {
+      throw new Error("room_temperature_entity must be an entity ID when provided");
+    }
+    const roomTemperatureEntity = config.room_temperature_entity?.trim() || "";
 
     const hours = Number(config.hours_to_show ?? 24);
     if (!Number.isFinite(hours) || hours < 1 || hours > 168) {
@@ -395,6 +434,7 @@ class TerrariumConditionHistoryCard extends HTMLElement {
     this.config.hours_to_show = hours;
     this.config.refresh_interval = refreshInterval;
     this.config.mister_entity = misterEntity;
+    this.config.room_temperature_entity = roomTemperatureEntity;
     this._renderShell();
   }
 
@@ -461,6 +501,7 @@ class TerrariumConditionHistoryCard extends HTMLElement {
         }
         .chart-heading {
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
@@ -487,6 +528,7 @@ class TerrariumConditionHistoryCard extends HTMLElement {
             <div class="chart-heading">
               <h2 class="chart-title">Temperature</h2>
               <span class="current-value temperature-current" aria-label="Current temperature"></span>
+              <span class="current-value room-temperature-current hidden" aria-label="Current room temperature"></span>
             </div>
             <div class="chart temperature"></div>
           </section>
@@ -506,6 +548,9 @@ class TerrariumConditionHistoryCard extends HTMLElement {
     this._humidityElement = this.shadowRoot.querySelector(".humidity");
     this._temperatureCurrentElement =
       this.shadowRoot.querySelector(".temperature-current");
+    this._roomTemperatureCurrentElement = this.shadowRoot.querySelector(
+      ".room-temperature-current"
+    );
     this._humidityCurrentElement =
       this.shadowRoot.querySelector(".humidity-current");
     this._updateCurrentValues();
@@ -545,6 +590,9 @@ class TerrariumConditionHistoryCard extends HTMLElement {
         settings.heater_entity,
         settings.fan_entity,
       ];
+      if (settings.room_temperature_entity) {
+        entityIds.push(settings.room_temperature_entity);
+      }
       if (settings.mister_entity) {
         entityIds.push(settings.mister_entity);
       }
@@ -583,6 +631,28 @@ class TerrariumConditionHistoryCard extends HTMLElement {
         time,
         convertTemperature(value, temperatureTargetUnit, temperatureUnit),
       ]);
+      const roomTemperatureUnit = settings.room_temperature_entity
+        ? unitOf(this._hass, settings.room_temperature_entity, "°C")
+        : temperatureUnit;
+      const roomTemperatureSeries = settings.room_temperature_entity
+        ? buildSensorSeries(
+            history,
+            settings.room_temperature_entity,
+            "Room temperature",
+            start,
+            end
+          )
+        : null;
+      if (roomTemperatureSeries) {
+        roomTemperatureSeries.data = roomTemperatureSeries.data.map(
+          ([time, value]) => [
+            time,
+            value === null
+              ? null
+              : convertTemperature(value, roomTemperatureUnit, temperatureUnit),
+          ]
+        );
+      }
 
       const humidityActuators = [
         { entity: settings.fan_entity, name: "fan" },
@@ -612,6 +682,7 @@ class TerrariumConditionHistoryCard extends HTMLElement {
 
       const temperatureSeries = [
         ...temperature,
+        ...(roomTemperatureSeries ? [roomTemperatureSeries] : []),
         { name: "Target temperature", data: temperatureTarget },
       ];
       await this._updateChart(
@@ -622,6 +693,7 @@ class TerrariumConditionHistoryCard extends HTMLElement {
           series: temperatureSeries,
           colors: [
             ...temperature.map((item) => item.color),
+            ...(roomTemperatureSeries ? ["#00acc1"] : []),
             "#43a047",
           ],
           unit: temperatureUnit,
@@ -679,21 +751,30 @@ class TerrariumConditionHistoryCard extends HTMLElement {
   }
 
   _updateCurrentValues(settings) {
-    if (!this._hass || !this._temperatureCurrentElement || !this._humidityCurrentElement) {
+    if (
+      !this._hass ||
+      !this._temperatureCurrentElement ||
+      !this._roomTemperatureCurrentElement ||
+      !this._humidityCurrentElement
+    ) {
       return;
     }
     let temperatureEntity;
+    let roomTemperatureEntity;
     let humidityEntity;
     if (settings) {
       temperatureEntity = settings.temperature_entity;
+      roomTemperatureEntity = settings.room_temperature_entity;
       humidityEntity = settings.humidity_entity;
     } else if (this.config.entity) {
       const attributes =
         this._hass.states[this.config.entity]?.attributes || {};
       temperatureEntity = attributes.temperature_sensor_entity;
+      roomTemperatureEntity = attributes.room_temperature_sensor_entity;
       humidityEntity = attributes.humidity_sensor_entity;
     } else {
       temperatureEntity = this.config.temperature_entity;
+      roomTemperatureEntity = this.config.room_temperature_entity;
       humidityEntity = this.config.humidity_entity;
     }
     this._temperatureCurrentElement.textContent = currentStateText(
@@ -701,6 +782,13 @@ class TerrariumConditionHistoryCard extends HTMLElement {
       temperatureEntity,
       "°C",
       1
+    );
+    this._roomTemperatureCurrentElement.textContent = roomTemperatureEntity
+      ? `Room ${currentStateText(this._hass, roomTemperatureEntity, "°C", 1)}`
+      : "";
+    this._roomTemperatureCurrentElement.classList.toggle(
+      "hidden",
+      !roomTemperatureEntity
     );
     this._humidityCurrentElement.textContent = currentStateText(
       this._hass,
@@ -722,6 +810,7 @@ class TerrariumConditionHistoryCard extends HTMLElement {
     const settings = {
       controller_name: attributes.controller_name,
       temperature_entity: attributes.temperature_sensor_entity,
+      room_temperature_entity: attributes.room_temperature_sensor_entity || "",
       temperature_target_entity: attributes.temperature_target_entity,
       humidity_entity: attributes.humidity_sensor_entity,
       humidity_target_entity: attributes.humidity_target_entity,
@@ -871,7 +960,7 @@ if (!window.customCards.some((card) => card.type === CARD_TYPE)) {
   window.customCards.push({
     type: CARD_TYPE,
     name: "Terrarium Condition History",
-    description: "Shows temperature and humidity history colored by heater and fan state.",
+    description: "Shows terrarium temperature and humidity history, with optional room temperature.",
     preview: true,
   });
 }
