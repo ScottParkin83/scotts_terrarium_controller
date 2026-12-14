@@ -8,21 +8,22 @@ Home Assistant custom integration that automatically controls a heater, ventilat
 - Turns the heater off at a separately configured maximum safe temperature and runs ventilation as a safety response.
 - Runs the fan when humidity exceeds its configured maximum, then stops at the lower edge of its humidity deadband.
 - Blocks all ordinary fan activation below the configurable **Minimum fan temperature**, including humidity-driven ventilation. The maximum-temperature safety cutoff still runs the fan; the minimum must remain below that cutoff.
+- Optionally uses a room temperature sensor to start ventilation early when the room is warmer than the terrarium (once the terrarium reaches its target), and to allow humidity-driven ventilation below the minimum fan temperature when the room is warmer.
 - Optionally runs a mister at or below a minimum humidity, then stops when the target humidity is reached; the configured maximum humidity is a safety cutoff.
 - Also runs ventilation to cool when temperature rises above the upper edge of the temperature deadband.
 - Supports a configurable local-time night schedule that suppresses ordinary humidity and cooling ventilation. The maximum-temperature safety cutoff can still run the fan.
-- Controls heating independently from humidity ventilation; heating can remain on while ventilation runs, except when the temperature safety cutoff or cooling threshold requires it off.
+- Controls heating independently from humidity ventilation; heating can remain on while humidity ventilation runs, except when the temperature safety cutoff or cooling demand requires it off.
 - Adds **Automatic control** and **Night mode** switches; editable number entities for temperature, humidity, and their deadbands; a **Control status** sensor; and **Heating decision**, **Ventilation decision**, and **Mister decision** sensors. Use the Night mode switch to enable or disable the configured schedule. Each decision sensor reports the requested on/off state and includes its reason and reported device state as attributes.
 - Re-reads sensors and applies control about every 15 seconds.
 
-The fan can reduce excess humidity only when the surrounding air and enclosure conditions allow it; if incoming air is wetter, ventilation may not lower humidity. This version uses the in-enclosure sensor only and does not check outside humidity. A configured mister can raise humidity. Lights are left for a future extension.
+The fan can reduce excess humidity only when the surrounding air and enclosure conditions allow it; if incoming air is wetter, ventilation may not lower humidity. Humidity control uses only the in-enclosure sensor and does not check outside humidity. The optional room sensor is used only for the temperature-assisted ventilation rule. A configured mister can raise humidity. Lights are left for a future extension.
 
 ## Safety behavior
 
 - Control starts automatically after setup. Add this integration only after verifying the selected entities and limits. Use the **Automatic control** switch to pause it at any time.
 - The heater is switched off if the temperature sensor is unknown, unavailable, nonnumeric, or reports an unsupported unit.
 - The heater is switched off at the configured maximum temperature; the fan is then commanded on.
-- Ordinary fan requests are blocked below the minimum fan temperature, but not at the maximum-temperature safety cutoff.
+- Ordinary fan requests are blocked below the minimum fan temperature, but not at the maximum-temperature safety cutoff. If configured, a warmer room can permit humidity ventilation below that minimum and start early ventilation once the terrarium reaches its target.
 - The mister is commanded off if either sensor is invalid, humidity reaches its configured maximum, or the maximum-temperature safety cutoff is reached.
 - Heating and ventilation are controlled independently and may run at the same time.
 - Night mode stops ordinary ventilation requests, but the fan still runs if the maximum-temperature safety cutoff is reached.
@@ -59,6 +60,7 @@ Releases are optional for a custom repository; without one, HACS/Marketplace use
 Select:
 
 - a temperature sensor with a Home Assistant temperature device class;
+- optionally, a room temperature sensor with a temperature device class;
 - a relative humidity sensor with a humidity device class;
 - a switch entity connected to the heater;
 - a fan entity or switch connected to ventilation;
@@ -74,9 +76,10 @@ The maximum safe temperature must be above the target plus its deadband. Confirm
 
 | Condition | Heater | Fan | Mister |
 | --- | --- | --- | --- |
-| Temperature at or below target minus deadband | On, unless safety cutoff is reached | Off | Humidity logic applies |
+| Temperature at or below target minus deadband | On, unless safety cutoff is reached | Off unless humidity ventilation is needed and the fan-temperature rule allows it | Humidity logic applies |
 | Temperature at or above target plus deadband | Off | On to cool | Humidity logic applies |
-| Temperature below minimum fan temperature | Temperature logic applies | Off, including humidity-driven ventilation | Humidity logic applies |
+| Temperature below minimum fan temperature | Temperature logic applies | Off, including humidity-driven ventilation, unless humidity ventilation is requested and the configured room sensor is warmer | Humidity logic applies |
+| Room warmer than terrarium and terrarium reaches target | Off | On before the normal upper-temperature cooling threshold, unless night mode is active | Humidity logic applies |
 | Temperature inside the deadband | Keep current heater state | Humidity logic applies | Humidity logic applies |
 | Humidity at or above its configured maximum | Temperature control applies independently | On, unless night mode is active | Off |
 | Humidity falls to maximum minus humidity deadband | Temperature logic resumes | Off unless cooling is needed | Humidity logic applies |
@@ -122,6 +125,7 @@ These are examples only. Replace them with the entity IDs and values in your own
 | Form field | Example |
 | --- | --- |
 | Temperature sensor | `sensor.example_terrarium_temperature` |
+| Optional room temperature sensor | `sensor.example_room_temperature` |
 | Humidity sensor | `sensor.example_terrarium_humidity` |
 | Heater switch | `switch.example_terrarium_heater` |
 | Ventilation fan | `fan.example_terrarium_ventilation` |

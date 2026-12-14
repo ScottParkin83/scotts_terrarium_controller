@@ -19,6 +19,9 @@ CONTROL_MODULE = importlib.util.module_from_spec(CONTROL_SPEC)
 sys.modules[CONTROL_SPEC.name] = CONTROL_MODULE
 CONTROL_SPEC.loader.exec_module(CONTROL_MODULE)
 should_run_fan = CONTROL_MODULE.should_run_fan
+room_temperature_ventilation_requested = (
+    CONTROL_MODULE.room_temperature_ventilation_requested
+)
 
 
 class FanControlTests(unittest.TestCase):
@@ -34,6 +37,30 @@ class FanControlTests(unittest.TestCase):
 
     def test_night_mode_still_suppresses_non_safety_ventilation(self) -> None:
         self.assertFalse(should_run_fan(22, 18, False, True, True, True))
+
+    def test_warmer_room_starts_ventilation_at_target(self) -> None:
+        self.assertTrue(
+            room_temperature_ventilation_requested(24, 24, 25, False)
+        )
+
+    def test_warmer_room_allows_humidity_ventilation_below_minimum(self) -> None:
+        demand = room_temperature_ventilation_requested(17, 24, 18, True)
+        self.assertTrue(demand)
+        self.assertTrue(should_run_fan(17, 18, False, False, True, False, demand))
+
+    def test_room_temperature_does_not_trigger_without_early_or_humidity_demand(self) -> None:
+        self.assertFalse(
+            room_temperature_ventilation_requested(24, 24, None, False)
+        )
+        self.assertFalse(
+            room_temperature_ventilation_requested(24, 24, 23, False)
+        )
+        self.assertFalse(
+            room_temperature_ventilation_requested(23, 24, 24, False)
+        )
+
+    def test_early_room_ventilation_is_suppressed_at_night(self) -> None:
+        self.assertFalse(should_run_fan(17, 18, False, False, False, True, True))
 
 
 if __name__ == "__main__":

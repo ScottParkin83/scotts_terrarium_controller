@@ -23,6 +23,7 @@ from .const import (
     CONF_NIGHT_END,
     CONF_NIGHT_MODE_ENABLED,
     CONF_NIGHT_START,
+    CONF_ROOM_TEMPERATURE_SENSOR,
     CONF_TEMPERATURE_HYSTERESIS,
     CONF_TEMPERATURE_SENSOR,
     CONF_TARGET_TEMPERATURE,
@@ -54,10 +55,18 @@ def _schema(defaults: dict) -> vol.Schema:
             return vol.Required(key, default=fallback)
         return vol.Required(key)
 
+    def optional(key: str):
+        if defaults.get(key):
+            return vol.Optional(key, default=defaults[key])
+        return vol.Optional(key)
+
     return vol.Schema(
         {
             required(CONF_NAME, "Terrarium"): selector.TextSelector(),
             required(CONF_TEMPERATURE_SENSOR): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
+            ),
+            optional(CONF_ROOM_TEMPERATURE_SENSOR): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
             ),
             required(CONF_HUMIDITY_SENSOR): selector.EntitySelector(
@@ -130,6 +139,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "mister_must_be_distinct"
             else:
                 user_input[CONF_MISTER] = user_input.get(CONF_MISTER) or ""
+                user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
+                    user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""
+                )
                 return self.async_create_entry(title=user_input[CONF_NAME], data=user_input)
         return self.async_show_form(step_id="user", data_schema=_schema(user_input or {}), errors=errors)
 
@@ -150,6 +162,9 @@ class TerrariumOptionsFlow(config_entries.OptionsFlow):
             user_input[CONF_ENABLED] = defaults.get(CONF_ENABLED, True)
             user_input[CONF_NIGHT_MODE_ENABLED] = defaults.get(CONF_NIGHT_MODE_ENABLED, True)
             user_input[CONF_MISTER] = user_input.get(CONF_MISTER) or ""
+            user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
+                user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""
+            )
             if user_input[CONF_NIGHT_START] == user_input[CONF_NIGHT_END]:
                 return self.async_show_form(
                     step_id="init",

@@ -3,10 +3,11 @@
     "step": {
       "user": {
         "title": "Set up terrarium control",
-        "description": "Choose your sensors and devices, then set temperature and humidity limits. The fan only runs at or above its minimum temperature, even for humidity ventilation. The lower heating threshold is target minus deadband; below it, the heater stays on even if ventilation is running. Set local-time night mode hours to suppress ventilation; the maximum-temperature safety cutoff can still run the fan. Control starts automatically after setup. The fan can lower excess humidity but cannot add moisture.",
+        "description": "Choose your sensors and devices, then set temperature and humidity limits. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. The lower heating threshold is target minus deadband; below it, the heater stays on even if ventilation is running. Set local-time night mode hours to suppress ventilation; the maximum-temperature safety cutoff can still run the fan. Control starts automatically after setup. The fan can lower excess humidity but cannot add moisture.",
         "data": {
           "name": "Terrarium name",
           "temperature_sensor": "Temperature sensor",
+          "room_temperature_sensor": "Optional room temperature sensor",
           "humidity_sensor": "Humidity sensor",
           "heater": "Heater switch",
           "fan": "Ventilation fan",
@@ -36,10 +37,11 @@
     "step": {
       "init": {
         "title": "Terrarium control settings",
-        "description": "Update entity selections, control thresholds, and local-time night mode hours. The fan only runs at or above its minimum temperature, even for humidity ventilation. Night mode suppresses ventilation except at the maximum-temperature safety cutoff. Changes take effect immediately.",
+        "description": "Update entity selections, control thresholds, and local-time night mode hours. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. Night mode suppresses ventilation except at the maximum-temperature safety cutoff. Changes take effect immediately.",
         "data": {
           "name": "Terrarium name",
           "temperature_sensor": "Temperature sensor",
+          "room_temperature_sensor": "Optional room temperature sensor",
           "humidity_sensor": "Humidity sensor",
           "heater": "Heater switch",
           "fan": "Ventilation fan",

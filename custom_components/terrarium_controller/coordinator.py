@@ -28,6 +28,7 @@ from .const import (
     CONF_NIGHT_END,
     CONF_NIGHT_MODE_ENABLED,
     CONF_NIGHT_START,
+    CONF_ROOM_TEMPERATURE_SENSOR,
     CONF_TEMPERATURE_HYSTERESIS,
     CONF_TEMPERATURE_SENSOR,
     CONF_TARGET_TEMPERATURE,
@@ -35,7 +36,7 @@ from .const import (
     DOMAIN,
     UPDATE_INTERVAL,
 )
-from .fan_control import should_run_fan
+from .fan_control import room_temperature_ventilation_requested, should_run_fan
 from .humidity_control import should_run_mister
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,6 +81,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
     async def _async_update_data(self) -> dict:
         """Apply one control cycle and publish its status."""
         temperature = self._temperature_celsius()
+        room_temperature = self._room_temperature_celsius()
         humidity = self._humidity()
         target = float(self.settings[CONF_TARGET_TEMPERATURE])
         temp_band = float(self.settings[CONF_TEMPERATURE_HYSTERESIS])
@@ -105,6 +107,16 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             "automatic_control_enabled": self.enabled,
             "temperature": temperature,
             "temperature_unit": "°C",
+            "room_temperature": room_temperature,
+            "room_temperature_unit": "°C",
+            "room_temperature_sensor_configured": bool(
+                self.settings.get(CONF_ROOM_TEMPERATURE_SENSOR)
+            ),
+            "room_temperature_sensor_valid": room_temperature is not None,
+            "room_temperature_sensor_entity": self.settings.get(
+                CONF_ROOM_TEMPERATURE_SENSOR
+            )
+            or None,
             "humidity": humidity,
             "humidity_unit": "%RH",
             "temperature_sensor_valid": temperature is not None,
@@ -186,18 +198,6 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         overheating = temperature >= max_temp
         below_minimum = temperature <= minimum_temperature
 
-        # Determine heating independently from humidity ventilation.
-        # Humidity fan requests must not turn off heating. Safety cutoff and
-        # upper-temperature thresholds remain valid reasons to turn heating off.
-        if overheating:
-            heater_on = False
-        elif below_minimum:
-            heater_on = True
-        elif temperature >= upper_temperature:
-            heater_on = False
-        else:
-            heater_on = heater_state
-
         humidity_request = False
         if humidity is not None:
             if fan_state:
@@ -206,8 +206,36 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
                 humidity_request = humidity >= max_humidity
 
         temperature_cooling_request = temperature >= upper_temperature
-        fan_demand = overheating or temperature_cooling_request or humidity_request
-        fan_temperature_blocked = temperature < minimum_fan_temperature
+        room_temperature_demand = room_temperature_ventilation_requested(
+            temperature,
+            target,
+            room_temperature,
+            humidity_request,
+        )
+        room_temperature_cooling_request = (
+            room_temperature_demand and temperature >= target
+        )
+
+        # Humidity fan requests do not change heating. Temperature and early
+        # room-assisted cooling requests do.
+        if overheating:
+            heater_on = False
+        elif below_minimum:
+            heater_on = True
+        elif temperature >= upper_temperature or room_temperature_cooling_request:
+            heater_on = False
+        else:
+            heater_on = heater_state
+
+        fan_demand = (
+            overheating
+            or temperature_cooling_request
+            or humidity_request
+            or room_temperature_demand
+        )
+        fan_temperature_blocked = (
+            temperature < minimum_fan_temperature and not room_temperature_demand
+        )
         fan_on = should_run_fan(
             temperature,
             minimum_fan_temperature,
@@ -215,6 +243,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             temperature_cooling_request,
             humidity_request,
             night_mode_active,
+            room_temperature_demand,
         )
         mister_on = bool(self.settings[CONF_MISTER]) and should_run_mister(
             humidity,
@@ -225,8 +254,8 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             temperature_safety_cutoff_reached=overheating,
         )
         # The fan is evaluated independently. Safety or upper-temperature cooling
-        # still turns heating off through the heater logic above; a humidity fan
-        # request alone must not disable heating.
+        # still turns heating off through the heater logic above; humidity-only
+        # ventilation does not participate in heater hysteresis.
 
         fan_reasons = []
         if fan_temperature_blocked:
@@ -235,6 +264,10 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             )
         elif overheating:
             fan_reasons.append("maximum safety temperature reached")
+        elif room_temperature_demand:
+            fan_reasons.append(
+                "room temperature is warmer than the terrarium; ventilation starts early"
+            )
         elif temperature_cooling_request:
             fan_reasons.append("temperature is above the upper control threshold")
         if humidity_request:
@@ -285,6 +318,10 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             heater_reason = "Temperature is at or below the minimum heating threshold; heating stays on even while the fan runs"
         elif temperature >= upper_temperature:
             heater_reason = "Heater is off above the upper temperature threshold"
+        elif room_temperature_cooling_request:
+            heater_reason = (
+                "Heater is off because the warmer room is triggering early ventilation"
+            )
         elif humidity_request and fan_temperature_blocked:
             heater_reason = (
                 "Temperature is in the deadband; the heater keeps its previous on state while the fan is blocked by its minimum temperature"
@@ -325,6 +362,11 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             status, reason = "humidifying", "The mister is raising humidity toward its configured target"
         elif fan_on and humidity_request and temperature < target + temp_band:
             status, reason = "ventilating", "Humidity is above its configured maximum; ventilation is reducing humidity"
+        elif fan_on and room_temperature_cooling_request:
+            status, reason = (
+                "ventilating",
+                "The room is warmer than the terrarium; ventilation starts early at the target temperature",
+            )
         elif fan_on:
             status, reason = "ventilating", "Ventilation is cooling the enclosure"
         elif heater_on:
@@ -356,7 +398,19 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
 
     def _temperature_celsius(self) -> float | None:
         """Read the selected temperature sensor, normalized to Celsius."""
-        entity_id = self.settings[CONF_TEMPERATURE_SENSOR]
+        return self._temperature_entity_celsius(
+            self.settings[CONF_TEMPERATURE_SENSOR]
+        )
+
+    def _room_temperature_celsius(self) -> float | None:
+        """Read the optional room temperature sensor, normalized to Celsius."""
+        entity_id = self.settings.get(CONF_ROOM_TEMPERATURE_SENSOR)
+        if not entity_id:
+            return None
+        return self._temperature_entity_celsius(entity_id)
+
+    def _temperature_entity_celsius(self, entity_id: str) -> float | None:
+        """Read one temperature sensor, normalized to Celsius."""
         state = self.hass.states.get(entity_id)
         value = self._number(state.state if state else None)
         if value is None:

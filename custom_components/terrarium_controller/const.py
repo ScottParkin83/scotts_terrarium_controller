@@ -8,6 +8,7 @@ UPDATE_INTERVAL = timedelta(seconds=15)
 
 CONF_NAME = "name"
 CONF_TEMPERATURE_SENSOR = "temperature_sensor"
+CONF_ROOM_TEMPERATURE_SENSOR = "room_temperature_sensor"
 CONF_HUMIDITY_SENSOR = "humidity_sensor"
 CONF_HEATER = "heater"
 CONF_FAN = "fan"
@@ -28,6 +29,7 @@ CONF_NIGHT_MODE_ENABLED = "night_mode_enabled"
 CONFIG_KEYS = (
     CONF_NAME,
     CONF_TEMPERATURE_SENSOR,
+    CONF_ROOM_TEMPERATURE_SENSOR,
     CONF_HUMIDITY_SENSOR,
     CONF_HEATER,
     CONF_FAN,

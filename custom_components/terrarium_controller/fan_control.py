@@ -1,6 +1,20 @@
 """Fan activation rules."""
 
 
+def room_temperature_ventilation_requested(
+    temperature: float,
+    target_temperature: float,
+    room_temperature: float | None,
+    humidity_ventilation_requested: bool,
+) -> bool:
+    """Vent early at the target, or allow humidity ventilation, when the room is warmer."""
+    return (
+        room_temperature is not None
+        and room_temperature > temperature
+        and (temperature >= target_temperature or humidity_ventilation_requested)
+    )
+
+
 def should_run_fan(
     temperature: float,
     minimum_temperature: float,
@@ -8,10 +22,13 @@ def should_run_fan(
     cooling_requested: bool,
     humidity_ventilation_requested: bool,
     night_mode_active: bool,
+    room_temperature_demand: bool = False,
 ) -> bool:
-    """Run the fan for safety or demand, subject to the minimum temperature."""
+    """Run for safety or demand, with a warmer-room demand bypassing the minimum."""
     if overheating:
         return True
+    if room_temperature_demand:
+        return not night_mode_active
     if temperature < minimum_temperature:
         return False
     return (
