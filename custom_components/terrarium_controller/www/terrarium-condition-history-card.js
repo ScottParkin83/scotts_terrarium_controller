@@ -516,6 +516,30 @@ class TerrariumConditionHistoryCard extends HTMLElement {
           font-weight: 600;
           white-space: nowrap;
         }
+        .fan-decision {
+          margin: 8px 16px 0;
+          padding: 14px 18px;
+          border-radius: 18px;
+          background: var(--secondary-background-color, rgba(127, 127, 127, 0.08));
+        }
+        .fan-decision-heading {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px 12px;
+        }
+        .fan-decision-title { font-weight: 600; }
+        .fan-reason {
+          margin-top: 8px;
+          color: var(--secondary-text-color);
+          line-height: 1.4;
+        }
+        .fan-reported {
+          margin-top: 4px;
+          color: var(--secondary-text-color);
+          font-size: 0.9em;
+        }
         .chart { padding: 0 4px 4px; }
         .error { padding: 12px 16px; color: var(--error-color); white-space: pre-wrap; }
         .hidden { display: none; }
@@ -523,6 +547,14 @@ class TerrariumConditionHistoryCard extends HTMLElement {
       <ha-card>
         <div class="heading"></div>
         <div class="error hidden" role="alert"></div>
+        <section class="fan-decision" aria-live="polite">
+          <div class="fan-decision-heading">
+            <span class="fan-decision-title">Ventilation decision</span>
+            <span class="current-value fan-state"></span>
+          </div>
+          <div class="fan-reason"></div>
+          <div class="fan-reported"></div>
+        </section>
         <div class="charts">
           <section class="chart-panel">
             <div class="chart-heading">
@@ -553,6 +585,9 @@ class TerrariumConditionHistoryCard extends HTMLElement {
     );
     this._humidityCurrentElement =
       this.shadowRoot.querySelector(".humidity-current");
+    this._fanStateElement = this.shadowRoot.querySelector(".fan-state");
+    this._fanReasonElement = this.shadowRoot.querySelector(".fan-reason");
+    this._fanReportedElement = this.shadowRoot.querySelector(".fan-reported");
     this._updateCurrentValues();
   }
 
@@ -796,6 +831,23 @@ class TerrariumConditionHistoryCard extends HTMLElement {
       "%",
       0
     );
+    const controllerState = this.config.entity
+      ? this._hass.states[this.config.entity]
+      : undefined;
+    const attributes = controllerState?.attributes || {};
+    const fanRequested = attributes.fan_requested;
+    this._fanStateElement.textContent =
+      typeof fanRequested === "boolean"
+        ? `Fan ${fanRequested ? "On" : "Off"}`
+        : "Fan state unavailable";
+    this._fanReasonElement.textContent =
+      typeof attributes.fan_reason === "string" && attributes.fan_reason
+        ? attributes.fan_reason
+        : "Fan reason is unavailable; select the controller's Control status sensor.";
+    this._fanReportedElement.textContent =
+      typeof attributes.fan_state_reported === "boolean"
+        ? `Device reports ${attributes.fan_state_reported ? "on" : "off"}`
+        : "";
   }
 
   _resolvedSettings() {

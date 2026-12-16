@@ -105,7 +105,7 @@ lovelace:
       type: module
 ```
 
-In a storage-mode dashboard, add **Terrarium Condition History** from the card picker. Select the controller and optionally set the title and history period in the visual editor. The card discovers its temperature, optional room temperature, humidity, target, heater, fan, and optional mister entities from the selected controller; no entity IDs need to be copied manually.
+In a storage-mode dashboard, add **Terrarium Condition History** from the card picker. Select the controller and optionally set the title and history period in the visual editor. The card discovers its temperature, optional room temperature, humidity, target, heater, fan, and optional mister entities from the selected controller; no entity IDs need to be copied manually. It also shows whether ventilation is requested, why the fan is on or off, and the reported fan state.
 
 For YAML-managed dashboards, the equivalent minimal card configuration is:
 
