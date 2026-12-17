@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import time
+
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -17,9 +19,14 @@ from .const import (
     CONF_FAN_BREEZE_SPEED,
     CONF_FAN_DEMAND_START_SPEED,
     CONF_FAN_HUMIDITY_FULL_SPEED,
+    CONF_GROW_LIGHT,
+    CONF_GROW_LIGHT_DAY_BRIGHTNESS,
     CONF_HEATER,
     CONF_HUMIDITY_HYSTERESIS,
     CONF_HUMIDITY_SENSOR,
+    CONF_LIGHT_DAY_END,
+    CONF_LIGHT_DAY_START,
+    CONF_LIGHT_TRANSITION_MINUTES,
     CONF_MISTER,
     CONF_MAX_HUMIDITY,
     CONF_MAX_TEMPERATURE,
@@ -30,12 +37,36 @@ from .const import (
     CONF_NIGHT_MODE_ENABLED,
     CONF_NIGHT_START,
     CONF_ROOM_TEMPERATURE_SENSOR,
+    CONF_RGB_LIGHT,
+    CONF_RGB_LIGHT_DAY_BRIGHTNESS,
+    CONF_RGB_MOONLIGHT_BRIGHTNESS,
     CONF_TEMPERATURE_HYSTERESIS,
     CONF_TEMPERATURE_SENSOR,
     CONF_TARGET_TEMPERATURE,
     CONF_TARGET_HUMIDITY,
     DOMAIN,
 )
+
+
+def _light_schedule_error(user_input: dict) -> str | None:
+    """Validate the shared light schedule and avoid overlapping ramps."""
+    if user_input.get(CONF_GROW_LIGHT) and (
+        user_input[CONF_GROW_LIGHT] == user_input.get(CONF_RGB_LIGHT)
+    ):
+        return "light_entities_must_be_distinct"
+
+    start = time.fromisoformat(user_input[CONF_LIGHT_DAY_START])
+    end = time.fromisoformat(user_input[CONF_LIGHT_DAY_END])
+    if start >= end:
+        return "light_day_times_must_be_ordered"
+
+    day_minutes = (
+        end.hour * 60 + end.minute - start.hour * 60 - start.minute
+    )
+    transition = user_input[CONF_LIGHT_TRANSITION_MINUTES]
+    if transition > 0 and transition * 2 >= day_minutes:
+        return "light_ramp_too_long"
+    return None
 
 
 def _schema(defaults: dict) -> vol.Schema:
@@ -100,6 +131,26 @@ def _schema(defaults: dict) -> vol.Schema:
             required(CONF_FAN_HUMIDITY_FULL_SPEED, 100): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%RH", mode=selector.NumberSelectorMode.BOX)
             ),
+            optional(CONF_GROW_LIGHT): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="light")
+            ),
+            optional(CONF_RGB_LIGHT): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="light")
+            ),
+            required(CONF_LIGHT_DAY_START, "06:00:00"): selector.TimeSelector(),
+            required(CONF_LIGHT_DAY_END, "20:00:00"): selector.TimeSelector(),
+            required(CONF_LIGHT_TRANSITION_MINUTES, 30): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, max=180, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX)
+            ),
+            required(CONF_GROW_LIGHT_DAY_BRIGHTNESS, 100): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)
+            ),
+            required(CONF_RGB_LIGHT_DAY_BRIGHTNESS, 100): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)
+            ),
+            required(CONF_RGB_MOONLIGHT_BRIGHTNESS, 5): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, max=30, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)
+            ),
             vol.Optional(CONF_MISTER): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["fan", "switch"])
             ),
@@ -154,6 +205,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "fan_breeze_duration_must_be_shorter_than_interval"
             elif user_input[CONF_FAN_HUMIDITY_FULL_SPEED] < user_input[CONF_MAX_HUMIDITY]:
                 errors["base"] = "fan_humidity_curve_must_reach_maximum"
+            elif (light_error := _light_schedule_error(user_input)) is not None:
+                errors["base"] = light_error
             elif not (
                 user_input[CONF_MIN_HUMIDITY]
                 < user_input[CONF_TARGET_HUMIDITY]
@@ -170,6 +223,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
                     user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""
                 )
+                user_input[CONF_GROW_LIGHT] = user_input.get(CONF_GROW_LIGHT) or ""
+                user_input[CONF_RGB_LIGHT] = user_input.get(CONF_RGB_LIGHT) or ""
                 return self.async_create_entry(title=user_input[CONF_NAME], data=user_input)
         return self.async_show_form(step_id="user", data_schema=_schema(user_input or {}), errors=errors)
 
@@ -193,6 +248,8 @@ class TerrariumOptionsFlow(config_entries.OptionsFlow):
             user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
                 user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""
             )
+            user_input[CONF_GROW_LIGHT] = user_input.get(CONF_GROW_LIGHT) or ""
+            user_input[CONF_RGB_LIGHT] = user_input.get(CONF_RGB_LIGHT) or ""
             if user_input[CONF_NIGHT_START] == user_input[CONF_NIGHT_END]:
                 return self.async_show_form(
                     step_id="init",
@@ -224,6 +281,12 @@ class TerrariumOptionsFlow(config_entries.OptionsFlow):
                     step_id="init",
                     data_schema=_schema(defaults),
                     errors={"base": "fan_humidity_curve_must_reach_maximum"},
+                )
+            if (light_error := _light_schedule_error(user_input)) is not None:
+                return self.async_show_form(
+                    step_id="init",
+                    data_schema=_schema(defaults),
+                    errors={"base": light_error},
                 )
             if not (
                 user_input[CONF_MIN_HUMIDITY]

@@ -24,9 +24,14 @@ from .const import (
     CONF_FAN_BREEZE_SPEED,
     CONF_FAN_DEMAND_START_SPEED,
     CONF_FAN_HUMIDITY_FULL_SPEED,
+    CONF_GROW_LIGHT,
+    CONF_GROW_LIGHT_DAY_BRIGHTNESS,
     CONF_HEATER,
     CONF_HUMIDITY_HYSTERESIS,
     CONF_HUMIDITY_SENSOR,
+    CONF_LIGHT_DAY_END,
+    CONF_LIGHT_DAY_START,
+    CONF_LIGHT_TRANSITION_MINUTES,
     CONF_MISTER,
     CONF_MAX_HUMIDITY,
     CONF_MAX_TEMPERATURE,
@@ -37,6 +42,9 @@ from .const import (
     CONF_NIGHT_MODE_ENABLED,
     CONF_NIGHT_START,
     CONF_ROOM_TEMPERATURE_SENSOR,
+    CONF_RGB_LIGHT,
+    CONF_RGB_LIGHT_DAY_BRIGHTNESS,
+    CONF_RGB_MOONLIGHT_BRIGHTNESS,
     CONF_TEMPERATURE_HYSTERESIS,
     CONF_TEMPERATURE_SENSOR,
     CONF_TARGET_TEMPERATURE,
@@ -51,6 +59,7 @@ from .fan_control import (
     should_run_fan,
 )
 from .humidity_control import should_run_mister
+from .light_control import light_cycle_values
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -89,6 +98,14 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         self.settings.setdefault(CONF_FAN_BREEZE_INTERVAL, 15)
         self.settings.setdefault(CONF_FAN_DEMAND_START_SPEED, 30)
         self.settings.setdefault(CONF_FAN_HUMIDITY_FULL_SPEED, 100)
+        self.settings.setdefault(CONF_GROW_LIGHT, "")
+        self.settings.setdefault(CONF_RGB_LIGHT, "")
+        self.settings.setdefault(CONF_LIGHT_DAY_START, "06:00:00")
+        self.settings.setdefault(CONF_LIGHT_DAY_END, "20:00:00")
+        self.settings.setdefault(CONF_LIGHT_TRANSITION_MINUTES, 30)
+        self.settings.setdefault(CONF_GROW_LIGHT_DAY_BRIGHTNESS, 100)
+        self.settings.setdefault(CONF_RGB_LIGHT_DAY_BRIGHTNESS, 100)
+        self.settings.setdefault(CONF_RGB_MOONLIGHT_BRIGHTNESS, 5)
         self.settings.setdefault(
             CONF_MIN_HUMIDITY, max(0.0, maximum_humidity - humidity_band)
         )
@@ -121,6 +138,21 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             else local_time >= night_start or local_time < night_end
         )
         night_mode_active = self.night_mode_enabled and night_schedule_active
+        grow_brightness, rgb_brightness, rgb_color, light_phase = light_cycle_values(
+            local_time,
+            time.fromisoformat(self.settings[CONF_LIGHT_DAY_START]),
+            time.fromisoformat(self.settings[CONF_LIGHT_DAY_END]),
+            int(self.settings[CONF_LIGHT_TRANSITION_MINUTES]),
+            int(self.settings[CONF_GROW_LIGHT_DAY_BRIGHTNESS]),
+            int(self.settings[CONF_RGB_LIGHT_DAY_BRIGHTNESS]),
+            int(self.settings[CONF_RGB_MOONLIGHT_BRIGHTNESS]),
+        )
+        if self.enabled:
+            light_success = await self._set_scheduled_lights(
+                grow_brightness, rgb_brightness, rgb_color
+            )
+        else:
+            light_success = await self._set_scheduled_lights(0, 0, None)
         minimum_temperature = target - temp_band
         upper_temperature = target + temp_band
         humidity_fan_stop = max_humidity - humidity_band
@@ -155,6 +187,30 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             "heater_entity": self.settings[CONF_HEATER],
             "fan_entity": self.settings[CONF_FAN],
             "mister_entity": self.settings[CONF_MISTER] or None,
+            "grow_light_entity": self.settings[CONF_GROW_LIGHT] or None,
+            "rgb_light_entity": self.settings[CONF_RGB_LIGHT] or None,
+            "light_cycle_phase": light_phase if self.enabled else "paused",
+            "grow_light_requested_brightness": (
+                grow_brightness
+                if self.enabled and self.settings[CONF_GROW_LIGHT]
+                else 0
+            ),
+            "rgb_light_requested_brightness": (
+                rgb_brightness
+                if self.enabled and self.settings[CONF_RGB_LIGHT]
+                else 0
+            ),
+            "rgb_light_requested_color": (
+                list(rgb_color)
+                if self.enabled and self.settings[CONF_RGB_LIGHT]
+                else None
+            ),
+            "light_control_success": light_success,
+            "light_day_start": self.settings[CONF_LIGHT_DAY_START],
+            "light_day_end": self.settings[CONF_LIGHT_DAY_END],
+            "light_transition_minutes": self.settings[
+                CONF_LIGHT_TRANSITION_MINUTES
+            ],
             "temperature_target": target,
             "temperature_minimum_threshold": minimum_temperature,
             "temperature_upper_threshold": upper_temperature,
@@ -180,7 +236,11 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             return {
                 **details,
                 "status": "paused",
-                "reason": "Controller is paused; all configured outputs are commanded off",
+                "reason": (
+                    "Controller is paused; all configured outputs are commanded off"
+                    if light_success
+                    else "Controller is paused; outputs are commanded off, but a scheduled light did not respond"
+                ),
                 "heater_reason": "Automatic control is paused",
                 "fan_reason": "Automatic control is paused",
                 "mister_reason": "Automatic control is paused",
@@ -188,6 +248,8 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
                 "heater_requested": False,
                 "fan_requested": False,
                 "mister_requested": False,
+                "grow_light_requested": False,
+                "rgb_light_requested": False,
                 "heater_state_reported": self._is_on(CONF_HEATER),
                 "fan_state_reported": self._is_on(CONF_FAN),
                 "mister_state_reported": self._is_on(CONF_MISTER),
@@ -200,7 +262,11 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             return {
                 **details,
                 "status": "sensor unavailable",
-                "reason": "Temperature sensor is missing, unavailable, or reports an unsupported unit; all configured outputs are commanded off",
+                "reason": (
+                    "Temperature sensor is missing, unavailable, or reports an unsupported unit; heater, fan, and mister are commanded off while scheduled lights follow their time cycle"
+                    if light_success
+                    else "Temperature sensor is unavailable; climate outputs are off, and a scheduled light did not respond"
+                ),
                 "heater_reason": "Temperature reading is unavailable, so the heater is commanded off",
                 "fan_reason": "Temperature reading is unavailable, so ventilation is commanded off",
                 "mister_reason": "Temperature reading is unavailable, so humidity control is suspended",
@@ -208,6 +274,12 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
                 "heater_requested": False,
                 "fan_requested": False,
                 "mister_requested": False,
+                "grow_light_requested": bool(
+                    self.settings[CONF_GROW_LIGHT] and grow_brightness > 0
+                ),
+                "rgb_light_requested": bool(
+                    self.settings[CONF_RGB_LIGHT] and rgb_brightness > 0
+                ),
                 "heater_state_reported": self._is_on(CONF_HEATER),
                 "fan_state_reported": self._is_on(CONF_FAN),
                 "mister_state_reported": self._is_on(CONF_MISTER),
@@ -423,6 +495,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             CONF_FAN, fan_on, percentage=fan_percentage
         ) and success
         success = await self._set_output(CONF_MISTER, mister_on) and success
+        success = light_success and success
 
         if overheating and not success:
             status, reason = "safety control error", f"Temperature reached {max_temp:g} °C; one or more configured outputs did not respond"
@@ -479,6 +552,16 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             "heater_requested": heater_on,
             "fan_requested": fan_on,
             "mister_requested": mister_on,
+            "grow_light_requested": bool(
+                self.enabled
+                and self.settings[CONF_GROW_LIGHT]
+                and grow_brightness > 0
+            ),
+            "rgb_light_requested": bool(
+                self.enabled
+                and self.settings[CONF_RGB_LIGHT]
+                and rgb_brightness > 0
+            ),
             "heater_state_reported": self._is_on(CONF_HEATER),
             "fan_state_reported": self._is_on(CONF_FAN),
             "mister_state_reported": self._is_on(CONF_MISTER),
@@ -557,6 +640,101 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         if isinstance(percentage, (int, float)) and not isinstance(percentage, bool):
             return round(percentage)
         return None
+
+    async def _set_scheduled_lights(
+        self,
+        grow_brightness: int,
+        rgb_brightness: int,
+        rgb_color: tuple[int, int, int] | None,
+    ) -> bool:
+        """Apply the current schedule to the optional grow and RGB lights."""
+        grow_success = await self._set_light(
+            self.settings[CONF_GROW_LIGHT], grow_brightness
+        )
+        rgb_success = await self._set_light(
+            self.settings[CONF_RGB_LIGHT], rgb_brightness, rgb_color
+        )
+        return grow_success and rgb_success
+
+    async def _set_light(
+        self,
+        entity_id: str,
+        brightness_percentage: int,
+        rgb_color: tuple[int, int, int] | None = None,
+    ) -> bool:
+        """Set a scheduled light's brightness and optional RGB color."""
+        if not entity_id:
+            return True
+        current = self.hass.states.get(entity_id)
+        if current is None or current.state in ("unknown", "unavailable"):
+            _LOGGER.warning("Terrarium light %s is unavailable", entity_id)
+            return False
+        if brightness_percentage <= 0:
+            if current.state == "off":
+                return True
+            service = "turn_off"
+            service_data = {ATTR_ENTITY_ID: entity_id}
+        else:
+            modes = set(current.attributes.get("supported_color_modes", []) or [])
+            if brightness_percentage < 100 and not modes.difference({"onoff"}):
+                _LOGGER.error(
+                    "Terrarium light %s does not support the requested dimming",
+                    entity_id,
+                )
+                return False
+            if rgb_color is not None and not modes.intersection(
+                {"hs", "xy", "rgb", "rgbw", "rgbww"}
+            ):
+                _LOGGER.error(
+                    "Terrarium light %s does not support the requested RGB color",
+                    entity_id,
+                )
+                return False
+            current_brightness = current.attributes.get("brightness")
+            current_percentage = (
+                round(float(current_brightness) * 100 / 255)
+                if current_brightness is not None
+                else None
+            )
+            if (
+                current.state == "on"
+                and brightness_percentage == 100
+                and current_percentage is None
+                and rgb_color is None
+            ):
+                return True
+            current_color = current.attributes.get("rgb_color")
+            color_matches = rgb_color is None or (
+                current_color is not None
+                and len(current_color) == 3
+                and all(
+                    abs(int(current) - target) <= 8
+                    for current, target in zip(current_color, rgb_color)
+                )
+            )
+            if (
+                current.state == "on"
+                and current_percentage is not None
+                and current_percentage == brightness_percentage
+                and color_matches
+            ):
+                return True
+            service = "turn_on"
+            service_data = {
+                ATTR_ENTITY_ID: entity_id,
+                "brightness_pct": brightness_percentage,
+                "transition": int(UPDATE_INTERVAL.total_seconds()),
+            }
+            if rgb_color is not None:
+                service_data["rgb_color"] = list(rgb_color)
+        try:
+            await self.hass.services.async_call(
+                "light", service, service_data, blocking=True
+            )
+        except HomeAssistantError:
+            _LOGGER.exception("Unable to control terrarium light %s", entity_id)
+            return False
+        return True
 
     def _periodic_breeze(self, eligible: bool, now: float) -> bool:
         """Run a brief breeze on its configured interval while conditions allow."""
@@ -687,3 +865,5 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         await self._set_output(CONF_HEATER, False)
         await self._set_output(CONF_FAN, False)
         await self._set_output(CONF_MISTER, False)
+        await self._set_light(self.settings[CONF_GROW_LIGHT], 0)
+        await self._set_light(self.settings[CONF_RGB_LIGHT], 0)

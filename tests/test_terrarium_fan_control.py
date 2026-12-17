@@ -52,6 +52,7 @@ class FanControlTests(unittest.TestCase):
         self.assertEqual(next_at, 1830)
         self.assertIsNone(until)
 
+
     def test_minimum_temperature_blocks_cooling_and_humidity_ventilation(self) -> None:
         self.assertFalse(should_run_fan(17.5, 18, False, True, False, False))
         self.assertFalse(should_run_fan(17.5, 18, False, False, True, False))

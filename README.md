@@ -1,6 +1,6 @@
 # Terrarium Controller
 
-Home Assistant custom integration that automatically controls a heater, ventilation fan, and optional mister from temperature and humidity sensors. Setup and tuning use Home Assistant's graphical integration flow.
+Home Assistant custom integration that automatically controls a heater, ventilation fan, optional mister, and optional scheduled grow/RGB lights. Setup and tuning use Home Assistant's graphical integration flow.
 
 ## What it does
 
@@ -11,26 +11,27 @@ Home Assistant custom integration that automatically controls a heater, ventilat
 - Blocks all ordinary fan activation below the configurable **Minimum fan temperature**, including humidity-driven ventilation. The maximum-temperature safety cutoff still runs the fan; the minimum must remain below that cutoff.
 - Optionally uses a room temperature sensor to start ventilation early when the room is warmer than the terrarium (once the terrarium reaches its target), and to allow humidity-driven ventilation below the minimum fan temperature when the room is warmer.
 - Optionally runs a mister at or below a minimum humidity, then stops when the target humidity is reached; the configured maximum humidity is a safety cutoff.
+- Optionally controls a dimmable grow light and a separate RGB light on a shared local-time day schedule. Both ramp at dawn and dusk; the RGB light uses warm-white daylight and configurable low blue moonlight overnight. Day start/end, ramp duration, and brightnesses are configurable. Defaults are 06:00–20:00 with 30-minute transitions, 100% daytime brightness, and 5% moonlight.
 - Also runs ventilation to cool when temperature rises above the upper edge of the temperature deadband.
 - Supports a configurable local-time night schedule that suppresses ordinary humidity and cooling ventilation. The maximum-temperature safety cutoff can still run the fan.
 - Controls heating independently from humidity ventilation; heating can remain on while humidity ventilation runs, except when the temperature safety cutoff or cooling demand requires it off.
 - Adds **Automatic control** and **Night mode** switches; editable number entities for temperature, humidity, and their deadbands; a **Control status** sensor; and **Heating decision**, **Ventilation decision**, and **Mister decision** sensors. Use the Night mode switch to enable or disable the configured schedule. Each decision sensor reports the requested on/off state and includes its reason and reported device state as attributes.
 - Re-reads sensors and applies control about every 15 seconds.
 
-The breeze and speed-curve options are available during setup and later from the integration's **Configure** screen. Defaults are a 30% breeze for 30 seconds every 15 minutes, a 30% demand-start speed, and full humidity speed at 100% RH. A breeze runs only when both sensor readings are valid, humidity is below its ventilation threshold, temperature is within the fan's normal range, and night mode is inactive.
+The breeze, fan speed-curve, and light-cycle options are available during setup and later from the integration's **Configure** screen. Defaults are a 30% breeze for 30 seconds every 15 minutes, a 30% demand-start speed, and full humidity speed at 100% RH. A breeze runs only when both sensor readings are valid, humidity is below its ventilation threshold, temperature is within the fan's normal range, and night mode is inactive.
 
-The fan can reduce excess humidity only when the surrounding air and enclosure conditions allow it; if incoming air is wetter, ventilation may not lower humidity. Humidity control uses only the in-enclosure sensor and does not check outside humidity. The optional room sensor is used only for the temperature-assisted ventilation rule. A configured mister can raise humidity. Lights are left for a future extension.
+The fan can reduce excess humidity only when the surrounding air and enclosure conditions allow it; if incoming air is wetter, ventilation may not lower humidity. Humidity control uses only the in-enclosure sensor and does not check outside humidity. The optional room sensor is used only for the temperature-assisted ventilation rule. A configured mister can raise humidity.
 
 ## Safety behavior
 
-- Control starts automatically after setup. Add this integration only after verifying the selected entities and limits. Use the **Automatic control** switch to pause it at any time.
+- Control starts automatically after setup. Add this integration only after verifying the selected entities and limits. Use the **Automatic control** switch to pause it at any time; pausing also turns off the configured lights.
 - The heater is switched off if the temperature sensor is unknown, unavailable, nonnumeric, or reports an unsupported unit.
 - The heater is switched off at the configured maximum temperature; the fan is then commanded on.
 - Ordinary fan requests are blocked below the minimum fan temperature, but not at the maximum-temperature safety cutoff. If configured, a warmer room can permit humidity ventilation below that minimum and start early ventilation once the terrarium reaches its target.
 - The mister is commanded off if either sensor is invalid, humidity reaches its configured maximum, or the maximum-temperature safety cutoff is reached.
 - Heating and ventilation are controlled independently and may run at the same time.
 - Night mode stops ordinary ventilation requests, but the fan still runs if the maximum-temperature safety cutoff is reached.
-- Heater, fan, and mister service failures are reported in the integration status and Home Assistant logs.
+- Heater, fan, mister, and light service failures are reported in the integration status and Home Assistant logs. Select a dimmable grow-light entity and an RGB-capable light for the corresponding effects.
 - Use an independent thermostat or thermal cutoff for the heater. Software and network devices should not be the only protection against overheating or fire.
 - Choose limits for the species, enclosure, sensor placement, and equipment. Most temperature and humidity thresholds have no preset values in the first setup form; the minimum fan temperature defaults to 18 °C. Enter values that are appropriate for your setup before enabling the integration.
 
@@ -68,10 +69,12 @@ Select:
 - a switch entity connected to the heater;
 - a fan entity or switch connected to ventilation;
 - optionally, a fan or switch entity connected to a mister;
+- optionally, a dimmable light for the grow light and a separate RGB-capable light for daylight/moonlight;
 - a temperature target in °C, a temperature deadband, and a maximum safe temperature;
 - a minimum temperature for fan operation (defaults to 18 °C and must be below the maximum safe temperature);
 - a minimum humidity to start the mister, a target humidity to stop it, a maximum humidity safety cutoff, and a separate humidity deadband for ventilation.
 - night mode start and end times (default 22:00–06:00 local time; overnight schedules are supported).
+- light-cycle day start/end (defaults 06:00–20:00), dawn/dusk transition duration (30 minutes), and grow/RGB daytime and moonlight brightnesses.
 
 The maximum safe temperature must be above the target plus its deadband. Confirm that the selected output entities really control the intended hardware before setup. No entity IDs are built into the integration.
 

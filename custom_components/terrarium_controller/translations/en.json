@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up terrarium control",
-        "description": "Choose your sensors and devices, then set temperature and humidity limits. Speed-capable fans can provide occasional breezes and ramp up with temperature or humidity demand. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. The lower heating threshold is target minus deadband; below it, the heater stays on even if ventilation is running. Set local-time night mode hours to suppress ventilation; the maximum-temperature safety cutoff can still run the fan. Control starts automatically after setup. The fan can lower excess humidity but cannot add moisture.",
+        "description": "Choose your sensors and devices, then set temperature and humidity limits. Speed-capable fans can provide occasional breezes and ramp up with temperature or humidity demand. Optional grow and RGB lights can follow a configurable dawn/day/dusk/moonlight schedule. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. The lower heating threshold is target minus deadband; below it, the heater stays on even if ventilation is running. Set local-time night mode hours to suppress ventilation; the maximum-temperature safety cutoff can still run the fan. Control starts automatically after setup. The fan can lower excess humidity but cannot add moisture.",
         "data": {
           "name": "Terrarium name",
           "temperature_sensor": "Temperature sensor",
@@ -17,6 +17,14 @@
           "fan_breeze_interval": "Time between gentle breezes (minutes)",
           "fan_demand_start_speed": "Fan speed at temperature or humidity demand (%)",
           "fan_humidity_full_speed": "Humidity for full fan speed (%RH)",
+          "grow_light": "Optional grow light (dimmable)",
+          "rgb_light": "Optional RGB light",
+          "light_day_start": "Light-cycle day starts",
+          "light_day_end": "Light-cycle day ends",
+          "light_transition_minutes": "Dawn/dusk transition duration (minutes)",
+          "grow_light_day_brightness": "Grow-light daytime brightness (%)",
+          "rgb_light_day_brightness": "RGB daylight brightness (%)",
+          "rgb_moonlight_brightness": "RGB moonlight brightness (%)",
           "mister": "Optional mister device",
           "target_temperature": "Target temperature (°C)",
           "temperature_hysteresis": "Temperature deadband (°C)",
@@ -38,6 +46,9 @@
         "humidity_limits_must_be_ordered": "Humidity limits must satisfy minimum < target < maximum.",
         "fan_breeze_duration_must_be_shorter_than_interval": "The gentle breeze duration must be shorter than the interval between breezes.",
         "fan_humidity_curve_must_reach_maximum": "Humidity for full fan speed must be at least the maximum humidity fan threshold.",
+        "light_day_times_must_be_ordered": "The light day start time must be earlier than its end time.",
+        "light_ramp_too_long": "The dawn and dusk ramps overlap; shorten the transition or lengthen the daytime period.",
+        "light_entities_must_be_distinct": "The grow light and RGB light must be different entities.",
         "mister_must_be_distinct": "The mister must be a different entity from the heater and fan."
     }
   },
@@ -45,7 +56,7 @@
     "step": {
       "init": {
         "title": "Terrarium control settings",
-        "description": "Update entity selections, control thresholds, breeze timing and speed, and local-time night mode hours. Speed-capable fans ramp with temperature or humidity demand. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. Night mode suppresses ventilation except at the maximum-temperature safety cutoff. Changes take effect immediately.",
+        "description": "Update entity selections, control thresholds, breeze timing and speed, grow/RGB light schedules, and local-time night mode hours. Speed-capable fans ramp with temperature or humidity demand. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. Night mode suppresses ventilation except at the maximum-temperature safety cutoff. Changes take effect immediately.",
         "data": {
           "name": "Terrarium name",
           "temperature_sensor": "Temperature sensor",
@@ -59,6 +70,14 @@
           "fan_breeze_interval": "Time between gentle breezes (minutes)",
           "fan_demand_start_speed": "Fan speed at temperature or humidity demand (%)",
           "fan_humidity_full_speed": "Humidity for full fan speed (%RH)",
+          "grow_light": "Optional grow light (dimmable)",
+          "rgb_light": "Optional RGB light",
+          "light_day_start": "Light-cycle day starts",
+          "light_day_end": "Light-cycle day ends",
+          "light_transition_minutes": "Dawn/dusk transition duration (minutes)",
+          "grow_light_day_brightness": "Grow-light daytime brightness (%)",
+          "rgb_light_day_brightness": "RGB daylight brightness (%)",
+          "rgb_moonlight_brightness": "RGB moonlight brightness (%)",
           "mister": "Optional mister device",
           "target_temperature": "Target temperature (°C)",
           "temperature_hysteresis": "Temperature deadband (°C)",
@@ -80,6 +99,9 @@
         "humidity_limits_must_be_ordered": "Humidity limits must satisfy minimum < target < maximum.",
         "fan_breeze_duration_must_be_shorter_than_interval": "The gentle breeze duration must be shorter than the interval between breezes.",
         "fan_humidity_curve_must_reach_maximum": "Humidity for full fan speed must be at least the maximum humidity fan threshold.",
+        "light_day_times_must_be_ordered": "The light day start time must be earlier than its end time.",
+        "light_ramp_too_long": "The dawn and dusk ramps overlap; shorten the transition or lengthen the daytime period.",
+        "light_entities_must_be_distinct": "The grow light and RGB light must be different entities.",
         "mister_must_be_distinct": "The mister must be a different entity from the heater and fan."
     }
   }
