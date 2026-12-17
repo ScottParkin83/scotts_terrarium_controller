@@ -4,7 +4,7 @@ from datetime import time
 
 
 DAYLIGHT_RGB = (255, 214, 170)
-MOONLIGHT_RGB = (80, 110, 255)
+MOONLIGHT_RGB = (0, 102, 255)
 
 
 def light_cycle_values(
