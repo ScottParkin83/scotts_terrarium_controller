@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 from datetime import time
+from time import monotonic
 
+from homeassistant.components.fan import FanEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, UnitOfTemperature
 from homeassistant.core import HomeAssistant
@@ -16,6 +18,12 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 from .const import (
     CONF_ENABLED,
     CONF_FAN,
+    CONF_FAN_BREEZE_DURATION,
+    CONF_FAN_BREEZE_ENABLED,
+    CONF_FAN_BREEZE_INTERVAL,
+    CONF_FAN_BREEZE_SPEED,
+    CONF_FAN_DEMAND_START_SPEED,
+    CONF_FAN_HUMIDITY_FULL_SPEED,
     CONF_HEATER,
     CONF_HUMIDITY_HYSTERESIS,
     CONF_HUMIDITY_SENSOR,
@@ -36,7 +44,12 @@ from .const import (
     DOMAIN,
     UPDATE_INTERVAL,
 )
-from .fan_control import room_temperature_ventilation_requested, should_run_fan
+from .fan_control import (
+    fan_speed_percentage,
+    periodic_breeze_state,
+    room_temperature_ventilation_requested,
+    should_run_fan,
+)
 from .humidity_control import should_run_mister
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,6 +68,8 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         )
         self.entry = entry
         self.number_entity_ids: dict[str, str | None] = {}
+        self._next_breeze_at: float | None = None
+        self._breeze_until: float | None = None
         self.set_settings({**entry.data, **entry.options})
 
     def set_settings(self, settings: dict) -> None:
@@ -68,6 +83,12 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         maximum_humidity = float(self.settings[CONF_MAX_HUMIDITY])
         humidity_band = float(self.settings[CONF_HUMIDITY_HYSTERESIS])
         self.settings.setdefault(CONF_MISTER, "")
+        self.settings.setdefault(CONF_FAN_BREEZE_ENABLED, True)
+        self.settings.setdefault(CONF_FAN_BREEZE_SPEED, 30)
+        self.settings.setdefault(CONF_FAN_BREEZE_DURATION, 30)
+        self.settings.setdefault(CONF_FAN_BREEZE_INTERVAL, 15)
+        self.settings.setdefault(CONF_FAN_DEMAND_START_SPEED, 30)
+        self.settings.setdefault(CONF_FAN_HUMIDITY_FULL_SPEED, 100)
         self.settings.setdefault(
             CONF_MIN_HUMIDITY, max(0.0, maximum_humidity - humidity_band)
         )
@@ -245,6 +266,59 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             night_mode_active,
             room_temperature_demand,
         )
+        fan_percentage: int | None = None
+        breeze_active = False
+        fan_supports_percentage = self._fan_supports_percentage()
+        if fan_on and fan_supports_percentage:
+            if overheating:
+                fan_percentage = 100
+            else:
+                demand_speeds = []
+                demand_start_speed = float(
+                    self.settings[CONF_FAN_DEMAND_START_SPEED]
+                )
+                if temperature_cooling_request:
+                    demand_speeds.append(
+                        fan_speed_percentage(
+                            temperature,
+                            upper_temperature,
+                            max_temp,
+                            demand_start_speed,
+                        )
+                    )
+                elif room_temperature_demand:
+                    demand_speeds.append(round(demand_start_speed))
+                if humidity_request and humidity is not None:
+                    demand_speeds.append(
+                        fan_speed_percentage(
+                            humidity,
+                            max_humidity,
+                            float(self.settings[CONF_FAN_HUMIDITY_FULL_SPEED]),
+                            demand_start_speed,
+                        )
+                    )
+                fan_percentage = max(
+                    demand_speeds, default=round(demand_start_speed)
+                )
+
+        breeze_eligible = (
+            self.settings[CONF_FAN_BREEZE_ENABLED]
+            and fan_supports_percentage
+            and not fan_demand
+            and not night_mode_active
+            and temperature is not None
+            and humidity is not None
+            and temperature >= minimum_fan_temperature
+            and temperature < upper_temperature
+            and humidity < max_humidity
+        )
+        breeze_active = self._periodic_breeze(breeze_eligible, monotonic())
+        if breeze_active:
+            fan_on = True
+            fan_percentage = int(self.settings[CONF_FAN_BREEZE_SPEED])
+        elif fan_demand or night_mode_active or not breeze_eligible:
+            self._defer_next_breeze(monotonic())
+
         mister_on = bool(self.settings[CONF_MISTER]) and should_run_mister(
             humidity,
             mister_state,
@@ -278,6 +352,10 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
                 if humidity is None
                 else "fan is not currently needed"
             )
+        if breeze_active:
+            fan_reasons = [f"periodic gentle breeze at {fan_percentage}% speed"]
+        elif fan_on and fan_percentage is not None:
+            fan_reasons.append(f"fan speed set to {fan_percentage}%")
         if night_mode_active and not overheating and not fan_temperature_blocked:
             fan_reasons = [
                 "night mode is active; ventilation is suppressed"
@@ -341,7 +419,9 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             heater_reason = "Temperature is in the deadband; the heater keeps its previous off state"
 
         success = await self._set_output(CONF_HEATER, heater_on)
-        success = await self._set_output(CONF_FAN, fan_on) and success
+        success = await self._set_output(
+            CONF_FAN, fan_on, percentage=fan_percentage
+        ) and success
         success = await self._set_output(CONF_MISTER, mister_on) and success
 
         if overheating and not success:
@@ -350,6 +430,11 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             status, reason = "safety ventilation", f"Temperature reached the configured {max_temp:g} °C cutoff; heat is off and ventilation is on"
         elif not success:
             status, reason = "control error", "A device service call failed; check the selected entities and Home Assistant logs"
+        elif breeze_active:
+            status, reason = (
+                "breezing",
+                f"A scheduled gentle breeze is running at {fan_percentage}% speed",
+            )
         elif night_mode_active:
             status, reason = "night mode", "Night mode is active; ventilation is off except when the maximum-temperature safety cutoff is reached"
         elif heater_on and fan_on and below_minimum:
@@ -383,6 +468,9 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             "status": status,
             "heater_on": heater_on,
             "fan_on": fan_on,
+            "fan_speed_percentage": fan_percentage,
+            "fan_speed_reported_percentage": self._reported_fan_percentage(),
+            "fan_breeze_active": breeze_active,
             "reason": reason,
             "heater_reason": heater_reason,
             "fan_reason": "; ".join(fan_reasons),
@@ -451,7 +539,50 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         state = self.hass.states.get(entity_id)
         return bool(state and state.state == "on")
 
-    async def _set_output(self, key: str, turn_on: bool) -> bool:
+    def _fan_supports_percentage(self) -> bool:
+        """Return whether the selected fan supports percentage speed control."""
+        entity_id = self.settings.get(CONF_FAN, "")
+        state = self.hass.states.get(entity_id)
+        if not entity_id.startswith("fan.") or state is None:
+            return False
+        return bool(
+            int(state.attributes.get("supported_features", 0) or 0)
+            & FanEntityFeature.SET_SPEED
+        )
+
+    def _reported_fan_percentage(self) -> int | None:
+        """Return the speed reported by the fan entity, if available."""
+        state = self.hass.states.get(self.settings.get(CONF_FAN, ""))
+        percentage = state.attributes.get("percentage") if state else None
+        if isinstance(percentage, (int, float)) and not isinstance(percentage, bool):
+            return round(percentage)
+        return None
+
+    def _periodic_breeze(self, eligible: bool, now: float) -> bool:
+        """Run a brief breeze on its configured interval while conditions allow."""
+        if not eligible:
+            self._breeze_until = None
+            self._next_breeze_at = None
+            return False
+        active, self._next_breeze_at, self._breeze_until = periodic_breeze_state(
+            now,
+            self._next_breeze_at,
+            self._breeze_until,
+            float(self.settings[CONF_FAN_BREEZE_INTERVAL]) * 60,
+            float(self.settings[CONF_FAN_BREEZE_DURATION]),
+        )
+        return active
+
+    def _defer_next_breeze(self, now: float) -> None:
+        """Restart the breeze interval after ventilation demand or suppression."""
+        self._breeze_until = None
+        self._next_breeze_at = now + float(
+            self.settings[CONF_FAN_BREEZE_INTERVAL]
+        ) * 60
+
+    async def _set_output(
+        self, key: str, turn_on: bool, percentage: int | None = None
+    ) -> bool:
         """Call the selected switch or fan service only when needed."""
         entity_id = self.settings.get(key)
         if not entity_id:
@@ -460,17 +591,34 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         if current is None or current.state in ("unknown", "unavailable"):
             _LOGGER.warning("Terrarium output %s is unavailable", entity_id)
             return False
-        if (current.state == "on") == turn_on:
+        percentage_supported = (
+            key == CONF_FAN
+            and turn_on
+            and percentage is not None
+            and self._fan_supports_percentage()
+        )
+        current_percentage = current.attributes.get("percentage")
+        if (
+            (current.state == "on") == turn_on
+            and (
+                not percentage_supported
+                or current.state != "on"
+                or current_percentage == percentage
+            )
+        ):
             return True
         domain = entity_id.split(".", 1)[0]
         if domain not in ("switch", "fan"):
             _LOGGER.error("Terrarium output %s must be a switch or fan entity", entity_id)
             return False
         try:
+            service_data = {ATTR_ENTITY_ID: entity_id}
+            if percentage_supported:
+                service_data["percentage"] = percentage
             await self.hass.services.async_call(
                 domain,
                 "turn_on" if turn_on else "turn_off",
-                {ATTR_ENTITY_ID: entity_id},
+                service_data,
                 blocking=True,
             )
         except HomeAssistantError:
@@ -517,6 +665,12 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         ):
             raise HomeAssistantError(
                 "Humidity settings must satisfy minimum < target < maximum"
+            )
+        if float(updated[CONF_FAN_HUMIDITY_FULL_SPEED]) < float(
+            updated[CONF_MAX_HUMIDITY]
+        ):
+            raise HomeAssistantError(
+                "Fan full-speed humidity must be at least the maximum humidity threshold"
             )
         self.settings[key] = value
         options = {**self.entry.options, key: value}

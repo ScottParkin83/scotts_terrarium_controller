@@ -19,12 +19,39 @@ CONTROL_MODULE = importlib.util.module_from_spec(CONTROL_SPEC)
 sys.modules[CONTROL_SPEC.name] = CONTROL_MODULE
 CONTROL_SPEC.loader.exec_module(CONTROL_MODULE)
 should_run_fan = CONTROL_MODULE.should_run_fan
+fan_speed_percentage = CONTROL_MODULE.fan_speed_percentage
+periodic_breeze_state = CONTROL_MODULE.periodic_breeze_state
 room_temperature_ventilation_requested = (
     CONTROL_MODULE.room_temperature_ventilation_requested
 )
 
 
 class FanControlTests(unittest.TestCase):
+    def test_fan_speed_ramps_linearly_and_caps_at_full_speed(self) -> None:
+        self.assertEqual(fan_speed_percentage(25, 25, 35, 30), 30)
+        self.assertEqual(fan_speed_percentage(30, 25, 35, 30), 65)
+        self.assertEqual(fan_speed_percentage(40, 25, 35, 30), 100)
+
+    def test_fan_speed_handles_equal_curve_thresholds(self) -> None:
+        self.assertEqual(fan_speed_percentage(80, 80, 80, 30), 100)
+        self.assertEqual(fan_speed_percentage(79, 80, 80, 30), 30)
+
+    def test_periodic_breeze_starts_and_reschedules(self) -> None:
+        active, next_at, until = periodic_breeze_state(0, None, None, 900, 30)
+        self.assertFalse(active)
+        self.assertEqual(next_at, 900)
+        self.assertIsNone(until)
+
+        active, next_at, until = periodic_breeze_state(900, next_at, until, 900, 30)
+        self.assertTrue(active)
+        self.assertIsNone(next_at)
+        self.assertEqual(until, 930)
+
+        active, next_at, until = periodic_breeze_state(930, next_at, until, 900, 30)
+        self.assertFalse(active)
+        self.assertEqual(next_at, 1830)
+        self.assertIsNone(until)
+
     def test_minimum_temperature_blocks_cooling_and_humidity_ventilation(self) -> None:
         self.assertFalse(should_run_fan(17.5, 18, False, True, False, False))
         self.assertFalse(should_run_fan(17.5, 18, False, False, True, False))

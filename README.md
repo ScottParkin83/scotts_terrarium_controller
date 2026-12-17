@@ -7,6 +7,7 @@ Home Assistant custom integration that automatically controls a heater, ventilat
 - Maintains a configured temperature target using an on/off deadband.
 - Turns the heater off at a separately configured maximum safe temperature and runs ventilation as a safety response.
 - Runs the fan when humidity exceeds its configured maximum, then stops at the lower edge of its humidity deadband.
+- On fans that support percentage speed, optionally runs short periodic breezes when temperature and humidity are in range. Configure the breeze speed, duration, and interval. During temperature or humidity demand, fan speed ramps linearly from the configured demand speed to full speed at the maximum-safe temperature or configured humidity level. The safety-temperature cutoff always commands full speed; switch outputs and fans without speed support retain on/off behavior.
 - Blocks all ordinary fan activation below the configurable **Minimum fan temperature**, including humidity-driven ventilation. The maximum-temperature safety cutoff still runs the fan; the minimum must remain below that cutoff.
 - Optionally uses a room temperature sensor to start ventilation early when the room is warmer than the terrarium (once the terrarium reaches its target), and to allow humidity-driven ventilation below the minimum fan temperature when the room is warmer.
 - Optionally runs a mister at or below a minimum humidity, then stops when the target humidity is reached; the configured maximum humidity is a safety cutoff.
@@ -15,6 +16,8 @@ Home Assistant custom integration that automatically controls a heater, ventilat
 - Controls heating independently from humidity ventilation; heating can remain on while humidity ventilation runs, except when the temperature safety cutoff or cooling demand requires it off.
 - Adds **Automatic control** and **Night mode** switches; editable number entities for temperature, humidity, and their deadbands; a **Control status** sensor; and **Heating decision**, **Ventilation decision**, and **Mister decision** sensors. Use the Night mode switch to enable or disable the configured schedule. Each decision sensor reports the requested on/off state and includes its reason and reported device state as attributes.
 - Re-reads sensors and applies control about every 15 seconds.
+
+The breeze and speed-curve options are available during setup and later from the integration's **Configure** screen. Defaults are a 30% breeze for 30 seconds every 15 minutes, a 30% demand-start speed, and full humidity speed at 100% RH. A breeze runs only when both sensor readings are valid, humidity is below its ventilation threshold, temperature is within the fan's normal range, and night mode is inactive.
 
 The fan can reduce excess humidity only when the surrounding air and enclosure conditions allow it; if incoming air is wetter, ventilation may not lower humidity. Humidity control uses only the in-enclosure sensor and does not check outside humidity. The optional room sensor is used only for the temperature-assisted ventilation rule. A configured mister can raise humidity. Lights are left for a future extension.
 
@@ -94,7 +97,7 @@ The deadbands prevent rapid relay cycling. In the temperature deadband, the heat
 
 ## State-colored climate history card
 
-The custom Lovelace card presents actual and target temperature and humidity in responsive, softly filled chart panels, with live readings next to each chart title. When configured, room temperature is also shown as a dashed line on the temperature chart, with its current reading. Temperature colors distinguish heater and fan on/off combinations. Humidity colors distinguish fan on/off and, when configured, mister on/off combinations. ApexCharts 4.7.0 is bundled with the integration under its MIT license.
+The custom Lovelace card presents actual and target temperature and humidity in responsive, softly filled chart panels, with live readings next to each chart title. Its ventilation panel shows the fan's requested and reported state and speed, along with the reason for the decision. When configured, room temperature is also shown as a dashed line on the temperature chart, with its current reading. Temperature colors distinguish heater and fan on/off combinations. Humidity colors distinguish fan on/off and, when configured, mister on/off combinations. ApexCharts 4.7.0 is bundled with the integration under its MIT license.
 
 The component serves both frontend files and automatically registers the card resource when Lovelace uses storage mode. For YAML-managed Lovelace resources, add it yourself:
 

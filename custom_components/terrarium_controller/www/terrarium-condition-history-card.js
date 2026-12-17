@@ -836,17 +836,27 @@ class TerrariumConditionHistoryCard extends HTMLElement {
       : undefined;
     const attributes = controllerState?.attributes || {};
     const fanRequested = attributes.fan_requested;
+    const requestedSpeed = attributes.fan_speed_percentage;
     this._fanStateElement.textContent =
       typeof fanRequested === "boolean"
-        ? `Fan ${fanRequested ? "On" : "Off"}`
+        ? `Fan ${fanRequested ? "On" : "Off"}${
+            fanRequested && typeof requestedSpeed === "number"
+              ? ` · ${requestedSpeed}%`
+              : ""
+          }`
         : "Fan state unavailable";
     this._fanReasonElement.textContent =
       typeof attributes.fan_reason === "string" && attributes.fan_reason
         ? attributes.fan_reason
         : "Fan reason is unavailable; select the controller's Control status sensor.";
+    const reportedSpeed = attributes.fan_speed_reported_percentage;
     this._fanReportedElement.textContent =
       typeof attributes.fan_state_reported === "boolean"
-        ? `Device reports ${attributes.fan_state_reported ? "on" : "off"}`
+        ? `Device reports ${
+            attributes.fan_state_reported
+              ? `on${typeof reportedSpeed === "number" ? ` at ${reportedSpeed}%` : ""}`
+              : "off"
+          }`
         : "";
   }
 

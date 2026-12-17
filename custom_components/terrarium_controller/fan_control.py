@@ -34,3 +34,41 @@ def should_run_fan(
     return (
         cooling_requested or humidity_ventilation_requested
     ) and not night_mode_active
+
+
+def fan_speed_percentage(
+    value: float,
+    demand_threshold: float,
+    full_speed_threshold: float,
+    start_percentage: float,
+) -> int:
+    """Interpolate fan speed from the demand threshold to full speed."""
+    if full_speed_threshold <= demand_threshold:
+        return 100 if value >= full_speed_threshold else round(start_percentage)
+    proportion = min(
+        1.0,
+        max(
+            0.0,
+            (value - demand_threshold) / (full_speed_threshold - demand_threshold),
+        ),
+    )
+    return round(start_percentage + (100 - start_percentage) * proportion)
+
+
+def periodic_breeze_state(
+    now: float,
+    next_breeze_at: float | None,
+    breeze_until: float | None,
+    interval_seconds: float,
+    duration_seconds: float,
+) -> tuple[bool, float | None, float | None]:
+    """Advance the breeze timer and return active, next-start, and end time."""
+    if breeze_until is not None and now < breeze_until:
+        return True, next_breeze_at, breeze_until
+    if breeze_until is not None:
+        return False, now + interval_seconds, None
+    if next_breeze_at is None:
+        return False, now + interval_seconds, None
+    if now >= next_breeze_at:
+        return True, None, now + duration_seconds
+    return False, next_breeze_at, None

@@ -11,6 +11,12 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_ENABLED,
     CONF_FAN,
+    CONF_FAN_BREEZE_DURATION,
+    CONF_FAN_BREEZE_ENABLED,
+    CONF_FAN_BREEZE_INTERVAL,
+    CONF_FAN_BREEZE_SPEED,
+    CONF_FAN_DEMAND_START_SPEED,
+    CONF_FAN_HUMIDITY_FULL_SPEED,
     CONF_HEATER,
     CONF_HUMIDITY_HYSTERESIS,
     CONF_HUMIDITY_SENSOR,
@@ -78,6 +84,22 @@ def _schema(defaults: dict) -> vol.Schema:
             required(CONF_FAN): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["fan", "switch"])
             ),
+            required(CONF_FAN_BREEZE_ENABLED, True): selector.BooleanSelector(),
+            required(CONF_FAN_BREEZE_SPEED, 30): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)
+            ),
+            required(CONF_FAN_BREEZE_DURATION, 30): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=1, max=599, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX)
+            ),
+            required(CONF_FAN_BREEZE_INTERVAL, 15): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=2, max=180, step=1, unit_of_measurement="min", mode=selector.NumberSelectorMode.BOX)
+            ),
+            required(CONF_FAN_DEMAND_START_SPEED, 30): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=1, max=99, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)
+            ),
+            required(CONF_FAN_HUMIDITY_FULL_SPEED, 100): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%RH", mode=selector.NumberSelectorMode.BOX)
+            ),
             vol.Optional(CONF_MISTER): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["fan", "switch"])
             ),
@@ -126,6 +148,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "safety_limit_must_exceed_target"
             elif user_input[CONF_MIN_FAN_TEMPERATURE] >= user_input[CONF_MAX_TEMPERATURE]:
                 errors["base"] = "fan_minimum_must_be_below_safety_limit"
+            elif user_input[CONF_FAN_BREEZE_DURATION] >= (
+                user_input[CONF_FAN_BREEZE_INTERVAL] * 60
+            ):
+                errors["base"] = "fan_breeze_duration_must_be_shorter_than_interval"
+            elif user_input[CONF_FAN_HUMIDITY_FULL_SPEED] < user_input[CONF_MAX_HUMIDITY]:
+                errors["base"] = "fan_humidity_curve_must_reach_maximum"
             elif not (
                 user_input[CONF_MIN_HUMIDITY]
                 < user_input[CONF_TARGET_HUMIDITY]
@@ -182,6 +210,20 @@ class TerrariumOptionsFlow(config_entries.OptionsFlow):
                     step_id="init",
                     data_schema=_schema(defaults),
                     errors={"base": "fan_minimum_must_be_below_safety_limit"},
+                )
+            if user_input[CONF_FAN_BREEZE_DURATION] >= (
+                user_input[CONF_FAN_BREEZE_INTERVAL] * 60
+            ):
+                return self.async_show_form(
+                    step_id="init",
+                    data_schema=_schema(defaults),
+                    errors={"base": "fan_breeze_duration_must_be_shorter_than_interval"},
+                )
+            if user_input[CONF_FAN_HUMIDITY_FULL_SPEED] < user_input[CONF_MAX_HUMIDITY]:
+                return self.async_show_form(
+                    step_id="init",
+                    data_schema=_schema(defaults),
+                    errors={"base": "fan_humidity_curve_must_reach_maximum"},
                 )
             if not (
                 user_input[CONF_MIN_HUMIDITY]
