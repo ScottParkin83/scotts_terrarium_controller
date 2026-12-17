@@ -72,3 +72,19 @@ def periodic_breeze_state(
     if now >= next_breeze_at:
         return True, None, now + duration_seconds
     return False, next_breeze_at, None
+
+
+def fan_rpm_alert_state(
+    fan_requested: bool,
+    rpm: float | None,
+    zero_rpm_since: float | None,
+    now: float,
+    delay_seconds: float,
+) -> tuple[float | None, bool, bool]:
+    """Track sustained zero RPM, returning timer, alert-due, and clear-alert."""
+    if not fan_requested or (rpm is not None and rpm > 0):
+        return None, False, True
+    if rpm is None or rpm < 0:
+        return None, False, False
+    zero_rpm_since = now if zero_rpm_since is None else zero_rpm_since
+    return zero_rpm_since, now - zero_rpm_since >= delay_seconds, False

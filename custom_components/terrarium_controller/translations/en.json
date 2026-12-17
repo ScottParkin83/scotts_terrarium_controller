@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up terrarium control",
-        "description": "Choose your sensors and devices, then set temperature and humidity limits. Speed-capable fans can provide occasional breezes and ramp up with temperature or humidity demand. Optional grow and RGB lights can follow a configurable dawn/day/dusk/moonlight schedule. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. The lower heating threshold is target minus deadband; below it, the heater stays on even if ventilation is running. Set local-time night mode hours to suppress ventilation; the maximum-temperature safety cutoff can still run the fan. Control starts automatically after setup. The fan can lower excess humidity but cannot add moisture.",
+        "description": "Choose your sensors and devices, then set temperature and humidity limits. Speed-capable fans can provide occasional breezes and ramp up with temperature or humidity demand. Optionally select an RPM sensor to receive a persistent alert if the fan is requested on but remains at 0 RPM for 30 seconds; the alert clears when RPM rises or the fan is no longer requested. Optional grow and RGB lights can follow a configurable dawn/day/dusk/moonlight schedule. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. The lower heating threshold is target minus deadband; below it, the heater stays on even if ventilation is running. Set local-time night mode hours to suppress ventilation; the maximum-temperature safety cutoff can still run the fan. Control starts automatically after setup. The fan can lower excess humidity but cannot add moisture.",
         "data": {
           "name": "Terrarium name",
           "temperature_sensor": "Temperature sensor",
@@ -11,6 +11,7 @@
           "humidity_sensor": "Humidity sensor",
           "heater": "Heater switch",
           "fan": "Ventilation fan",
+          "fan_rpm_sensor": "Optional fan RPM sensor",
           "fan_breeze_enabled": "Enable occasional gentle breezes",
           "fan_breeze_speed": "Gentle breeze speed (%)",
           "fan_breeze_duration": "Gentle breeze duration (seconds)",
@@ -25,6 +26,7 @@
           "grow_light_day_brightness": "Grow-light daytime brightness (%)",
           "rgb_light_day_brightness": "RGB daylight brightness (%)",
           "rgb_moonlight_brightness": "RGB moonlight brightness (%)",
+          "rgb_moonlight_color": "RGB moonlight color",
           "mister": "Optional mister device",
           "target_temperature": "Target temperature (°C)",
           "temperature_hysteresis": "Temperature deadband (°C)",
@@ -56,7 +58,7 @@
     "step": {
       "init": {
         "title": "Terrarium control settings",
-        "description": "Update entity selections, control thresholds, breeze timing and speed, grow/RGB light schedules, and local-time night mode hours. Speed-capable fans ramp with temperature or humidity demand. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. Night mode suppresses ventilation except at the maximum-temperature safety cutoff. Changes take effect immediately.",
+        "description": "Update entity selections, control thresholds, breeze timing and speed, grow/RGB light schedules, and local-time night mode hours. Speed-capable fans ramp with temperature or humidity demand. An optional fan RPM sensor provides a persistent alert if the fan is requested on but remains at 0 RPM for 30 seconds; the alert clears when RPM rises or the fan is no longer requested. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. Night mode suppresses ventilation except at the maximum-temperature safety cutoff. Changes take effect immediately.",
         "data": {
           "name": "Terrarium name",
           "temperature_sensor": "Temperature sensor",
@@ -64,6 +66,7 @@
           "humidity_sensor": "Humidity sensor",
           "heater": "Heater switch",
           "fan": "Ventilation fan",
+          "fan_rpm_sensor": "Optional fan RPM sensor",
           "fan_breeze_enabled": "Enable occasional gentle breezes",
           "fan_breeze_speed": "Gentle breeze speed (%)",
           "fan_breeze_duration": "Gentle breeze duration (seconds)",
@@ -78,6 +81,7 @@
           "grow_light_day_brightness": "Grow-light daytime brightness (%)",
           "rgb_light_day_brightness": "RGB daylight brightness (%)",
           "rgb_moonlight_brightness": "RGB moonlight brightness (%)",
+          "rgb_moonlight_color": "RGB moonlight color",
           "mister": "Optional mister device",
           "target_temperature": "Target temperature (°C)",
           "temperature_hysteresis": "Temperature deadband (°C)",

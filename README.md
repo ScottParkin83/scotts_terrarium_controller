@@ -9,9 +9,10 @@ Home Assistant custom integration that automatically controls a heater, ventilat
 - Runs the fan when humidity exceeds its configured maximum, then stops at the lower edge of its humidity deadband.
 - On fans that support percentage speed, optionally runs short periodic breezes when temperature and humidity are in range. Configure the breeze speed, duration, and interval. During temperature or humidity demand, fan speed ramps linearly from the configured demand speed to full speed at the maximum-safe temperature or configured humidity level. The safety-temperature cutoff always commands full speed; switch outputs and fans without speed support retain on/off behavior.
 - Blocks all ordinary fan activation below the configurable **Minimum fan temperature**, including humidity-driven ventilation. The maximum-temperature safety cutoff still runs the fan; the minimum must remain below that cutoff.
+- Optionally monitors a fan RPM sensor. If ventilation is requested while the sensor continuously reports 0 RPM for 30 seconds, Home Assistant creates a persistent notification. It clears when RPM rises above zero or ventilation is no longer requested. Unknown, unavailable, or invalid RPM readings do not trigger the alert.
 - Optionally uses a room temperature sensor to start ventilation early when the room is warmer than the terrarium (once the terrarium reaches its target), and to allow humidity-driven ventilation below the minimum fan temperature when the room is warmer.
 - Optionally runs a mister at or below a minimum humidity, then stops when the target humidity is reached; the configured maximum humidity is a safety cutoff.
-- Optionally controls a dimmable grow light and a separate RGB light on a shared local-time day schedule. Both ramp at dawn and dusk; the RGB light uses warm-white daylight and configurable low blue moonlight overnight. Day start/end, ramp duration, and brightnesses are configurable. Defaults are 06:00–20:00 with 30-minute transitions, 100% daytime brightness, and 5% moonlight.
+- Optionally controls a dimmable grow light and a separate RGB light on a shared local-time day schedule. Both ramp at dawn and dusk; the RGB light uses warm-white daylight and configurable blue moonlight overnight, including a selectable moonlight color. Day start/end, ramp duration, and brightnesses are configurable. Defaults are 06:00–20:00 with 30-minute transitions, 100% daytime brightness, and 5% moonlight.
 - Also runs ventilation to cool when temperature rises above the upper edge of the temperature deadband.
 - Supports a configurable local-time night schedule that suppresses ordinary humidity and cooling ventilation. The maximum-temperature safety cutoff can still run the fan.
 - Controls heating independently from humidity ventilation; heating can remain on while humidity ventilation runs, except when the temperature safety cutoff or cooling demand requires it off.
@@ -68,6 +69,7 @@ Select:
 - a relative humidity sensor with a humidity device class;
 - a switch entity connected to the heater;
 - a fan entity or switch connected to ventilation;
+- optionally, an RPM sensor for the fan (a persistent alert is raised after 30 seconds at 0 RPM while the controller requests ventilation);
 - optionally, a fan or switch entity connected to a mister;
 - optionally, a dimmable light for the grow light and a separate RGB-capable light for daylight/moonlight;
 - a temperature target in °C, a temperature deadband, and a maximum safe temperature;

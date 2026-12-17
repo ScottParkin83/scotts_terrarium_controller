@@ -19,6 +19,7 @@ from .const import (
     CONF_FAN_BREEZE_SPEED,
     CONF_FAN_DEMAND_START_SPEED,
     CONF_FAN_HUMIDITY_FULL_SPEED,
+    CONF_FAN_RPM_SENSOR,
     CONF_GROW_LIGHT,
     CONF_GROW_LIGHT_DAY_BRIGHTNESS,
     CONF_HEATER,
@@ -40,12 +41,14 @@ from .const import (
     CONF_RGB_LIGHT,
     CONF_RGB_LIGHT_DAY_BRIGHTNESS,
     CONF_RGB_MOONLIGHT_BRIGHTNESS,
+    CONF_RGB_MOONLIGHT_COLOR,
     CONF_TEMPERATURE_HYSTERESIS,
     CONF_TEMPERATURE_SENSOR,
     CONF_TARGET_TEMPERATURE,
     CONF_TARGET_HUMIDITY,
     DOMAIN,
 )
+from .light_control import MOONLIGHT_RGB
 
 
 def _light_schedule_error(user_input: dict) -> str | None:
@@ -115,6 +118,9 @@ def _schema(defaults: dict) -> vol.Schema:
             required(CONF_FAN): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["fan", "switch"])
             ),
+            optional(CONF_FAN_RPM_SENSOR): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor")
+            ),
             required(CONF_FAN_BREEZE_ENABLED, True): selector.BooleanSelector(),
             required(CONF_FAN_BREEZE_SPEED, 30): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)
@@ -150,6 +156,9 @@ def _schema(defaults: dict) -> vol.Schema:
             ),
             required(CONF_RGB_MOONLIGHT_BRIGHTNESS, 5): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=0, max=30, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)
+            ),
+            required(CONF_RGB_MOONLIGHT_COLOR, list(MOONLIGHT_RGB)): (
+                selector.ColorRGBSelector()
             ),
             vol.Optional(CONF_MISTER): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["fan", "switch"])
@@ -223,6 +232,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
                     user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""
                 )
+                user_input[CONF_FAN_RPM_SENSOR] = (
+                    user_input.get(CONF_FAN_RPM_SENSOR) or ""
+                )
                 user_input[CONF_GROW_LIGHT] = user_input.get(CONF_GROW_LIGHT) or ""
                 user_input[CONF_RGB_LIGHT] = user_input.get(CONF_RGB_LIGHT) or ""
                 return self.async_create_entry(title=user_input[CONF_NAME], data=user_input)
@@ -247,6 +259,9 @@ class TerrariumOptionsFlow(config_entries.OptionsFlow):
             user_input[CONF_MISTER] = user_input.get(CONF_MISTER) or ""
             user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
                 user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""
+            )
+            user_input[CONF_FAN_RPM_SENSOR] = (
+                user_input.get(CONF_FAN_RPM_SENSOR) or ""
             )
             user_input[CONF_GROW_LIGHT] = user_input.get(CONF_GROW_LIGHT) or ""
             user_input[CONF_RGB_LIGHT] = user_input.get(CONF_RGB_LIGHT) or ""

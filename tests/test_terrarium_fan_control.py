@@ -24,6 +24,7 @@ periodic_breeze_state = CONTROL_MODULE.periodic_breeze_state
 room_temperature_ventilation_requested = (
     CONTROL_MODULE.room_temperature_ventilation_requested
 )
+fan_rpm_alert_state = CONTROL_MODULE.fan_rpm_alert_state
 
 
 class FanControlTests(unittest.TestCase):
@@ -89,6 +90,33 @@ class FanControlTests(unittest.TestCase):
 
     def test_early_room_ventilation_is_suppressed_at_night(self) -> None:
         self.assertFalse(should_run_fan(17, 18, False, False, False, True, True))
+
+    def test_zero_rpm_alert_requires_continuous_zero_for_delay(self) -> None:
+        since, due, clear = fan_rpm_alert_state(True, 0, None, 10, 30)
+        self.assertEqual(since, 10)
+        self.assertFalse(due)
+        self.assertFalse(clear)
+
+        since, due, clear = fan_rpm_alert_state(True, 0, since, 39, 30)
+        self.assertFalse(due)
+        self.assertFalse(clear)
+        since, due, clear = fan_rpm_alert_state(True, 0, since, 40, 30)
+        self.assertTrue(due)
+        self.assertFalse(clear)
+
+    def test_zero_rpm_alert_timer_resets_on_recovery_or_missing_reading(self) -> None:
+        self.assertEqual(
+            fan_rpm_alert_state(True, 20, 10, 20, 30),
+            (None, False, True),
+        )
+        self.assertEqual(
+            fan_rpm_alert_state(False, 0, 10, 20, 30),
+            (None, False, True),
+        )
+        self.assertEqual(
+            fan_rpm_alert_state(True, None, 10, 20, 30),
+            (None, False, False),
+        )
 
 
 if __name__ == "__main__":

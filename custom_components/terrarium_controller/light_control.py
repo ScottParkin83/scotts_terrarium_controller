@@ -1,5 +1,6 @@
 """Scheduled grow-light and RGB day/night lighting."""
 
+from collections.abc import Sequence
 from datetime import time
 
 
@@ -15,6 +16,7 @@ def light_cycle_values(
     grow_day_brightness: int,
     rgb_day_brightness: int,
     moonlight_brightness: int,
+    moonlight_color: Sequence[int] = MOONLIGHT_RGB,
 ) -> tuple[int, int, tuple[int, int, int], str]:
     """Return grow/RGB brightness, RGB color, and the current cycle phase."""
     current_minutes = (
@@ -50,8 +52,8 @@ def light_cycle_values(
         + (rgb_day_brightness - moonlight_brightness) * progress
     )
     rgb_color = (
-        round(MOONLIGHT_RGB[0] + (DAYLIGHT_RGB[0] - MOONLIGHT_RGB[0]) * progress),
-        round(MOONLIGHT_RGB[1] + (DAYLIGHT_RGB[1] - MOONLIGHT_RGB[1]) * progress),
-        round(MOONLIGHT_RGB[2] + (DAYLIGHT_RGB[2] - MOONLIGHT_RGB[2]) * progress),
+        round(moonlight_color[0] + (DAYLIGHT_RGB[0] - moonlight_color[0]) * progress),
+        round(moonlight_color[1] + (DAYLIGHT_RGB[1] - moonlight_color[1]) * progress),
+        round(moonlight_color[2] + (DAYLIGHT_RGB[2] - moonlight_color[2]) * progress),
     )
     return grow_brightness, rgb_brightness, rgb_color, phase

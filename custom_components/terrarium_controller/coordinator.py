@@ -6,6 +6,7 @@ import logging
 from datetime import time
 from time import monotonic
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.fan import FanEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID, UnitOfTemperature
@@ -24,6 +25,8 @@ from .const import (
     CONF_FAN_BREEZE_SPEED,
     CONF_FAN_DEMAND_START_SPEED,
     CONF_FAN_HUMIDITY_FULL_SPEED,
+    CONF_FAN_RPM_SENSOR,
+    FAN_RPM_ALERT_DELAY_SECONDS,
     CONF_GROW_LIGHT,
     CONF_GROW_LIGHT_DAY_BRIGHTNESS,
     CONF_HEATER,
@@ -45,6 +48,7 @@ from .const import (
     CONF_RGB_LIGHT,
     CONF_RGB_LIGHT_DAY_BRIGHTNESS,
     CONF_RGB_MOONLIGHT_BRIGHTNESS,
+    CONF_RGB_MOONLIGHT_COLOR,
     CONF_TEMPERATURE_HYSTERESIS,
     CONF_TEMPERATURE_SENSOR,
     CONF_TARGET_TEMPERATURE,
@@ -54,12 +58,13 @@ from .const import (
 )
 from .fan_control import (
     fan_speed_percentage,
+    fan_rpm_alert_state,
     periodic_breeze_state,
     room_temperature_ventilation_requested,
     should_run_fan,
 )
 from .humidity_control import should_run_mister
-from .light_control import light_cycle_values
+from .light_control import MOONLIGHT_RGB, light_cycle_values
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,6 +84,12 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         self.number_entity_ids: dict[str, str | None] = {}
         self._next_breeze_at: float | None = None
         self._breeze_until: float | None = None
+        self._fan_zero_rpm_since: float | None = None
+        self._fan_rpm_alert_active = False
+        self._fan_rpm_alert_initialized = False
+        self._fan_rpm_notification_id = (
+            f"{DOMAIN}_{entry.entry_id}_fan_rpm_zero"
+        )
         self.set_settings({**entry.data, **entry.options})
 
     def set_settings(self, settings: dict) -> None:
@@ -92,6 +103,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         maximum_humidity = float(self.settings[CONF_MAX_HUMIDITY])
         humidity_band = float(self.settings[CONF_HUMIDITY_HYSTERESIS])
         self.settings.setdefault(CONF_MISTER, "")
+        self.settings.setdefault(CONF_FAN_RPM_SENSOR, "")
         self.settings.setdefault(CONF_FAN_BREEZE_ENABLED, True)
         self.settings.setdefault(CONF_FAN_BREEZE_SPEED, 30)
         self.settings.setdefault(CONF_FAN_BREEZE_DURATION, 30)
@@ -106,6 +118,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         self.settings.setdefault(CONF_GROW_LIGHT_DAY_BRIGHTNESS, 100)
         self.settings.setdefault(CONF_RGB_LIGHT_DAY_BRIGHTNESS, 100)
         self.settings.setdefault(CONF_RGB_MOONLIGHT_BRIGHTNESS, 5)
+        self.settings.setdefault(CONF_RGB_MOONLIGHT_COLOR, list(MOONLIGHT_RGB))
         self.settings.setdefault(
             CONF_MIN_HUMIDITY, max(0.0, maximum_humidity - humidity_band)
         )
@@ -121,6 +134,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         temperature = self._temperature_celsius()
         room_temperature = self._room_temperature_celsius()
         humidity = self._humidity()
+        fan_rpm = self._fan_rpm()
         target = float(self.settings[CONF_TARGET_TEMPERATURE])
         temp_band = float(self.settings[CONF_TEMPERATURE_HYSTERESIS])
         max_temp = float(self.settings[CONF_MAX_TEMPERATURE])
@@ -146,6 +160,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             int(self.settings[CONF_GROW_LIGHT_DAY_BRIGHTNESS]),
             int(self.settings[CONF_RGB_LIGHT_DAY_BRIGHTNESS]),
             int(self.settings[CONF_RGB_MOONLIGHT_BRIGHTNESS]),
+            self.settings[CONF_RGB_MOONLIGHT_COLOR],
         )
         if self.enabled:
             light_success = await self._set_scheduled_lights(
@@ -178,6 +193,9 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             "controller_name": self.settings[CONF_NAME],
             "temperature_sensor_entity": self.settings[CONF_TEMPERATURE_SENSOR],
             "humidity_sensor_entity": self.settings[CONF_HUMIDITY_SENSOR],
+            "fan_rpm_sensor_entity": self.settings[CONF_FAN_RPM_SENSOR] or None,
+            "fan_rpm": fan_rpm,
+            "fan_rpm_sensor_valid": fan_rpm is not None,
             "temperature_target_entity": self.number_entity_ids.get(
                 "temperature_target_entity"
             ),
@@ -205,6 +223,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
                 if self.enabled and self.settings[CONF_RGB_LIGHT]
                 else None
             ),
+            "rgb_moonlight_color": self.settings[CONF_RGB_MOONLIGHT_COLOR],
             "light_control_success": light_success,
             "light_day_start": self.settings[CONF_LIGHT_DAY_START],
             "light_day_end": self.settings[CONF_LIGHT_DAY_END],
@@ -233,8 +252,10 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             await self._set_output(CONF_HEATER, False)
             await self._set_output(CONF_FAN, False)
             await self._set_output(CONF_MISTER, False)
+            await self._async_update_fan_rpm_alert(False, fan_rpm)
             return {
                 **details,
+                "fan_rpm_alert_active": self._fan_rpm_alert_active,
                 "status": "paused",
                 "reason": (
                     "Controller is paused; all configured outputs are commanded off"
@@ -259,8 +280,10 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             await self._set_output(CONF_HEATER, False)
             await self._set_output(CONF_FAN, False)
             await self._set_output(CONF_MISTER, False)
+            await self._async_update_fan_rpm_alert(False, fan_rpm)
             return {
                 **details,
+                "fan_rpm_alert_active": self._fan_rpm_alert_active,
                 "status": "sensor unavailable",
                 "reason": (
                     "Temperature sensor is missing, unavailable, or reports an unsupported unit; heater, fan, and mister are commanded off while scheduled lights follow their time cycle"
@@ -496,6 +519,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         ) and success
         success = await self._set_output(CONF_MISTER, mister_on) and success
         success = light_success and success
+        await self._async_update_fan_rpm_alert(fan_on, fan_rpm)
 
         if overheating and not success:
             status, reason = "safety control error", f"Temperature reached {max_temp:g} °C; one or more configured outputs did not respond"
@@ -543,6 +567,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             "fan_on": fan_on,
             "fan_speed_percentage": fan_percentage,
             "fan_speed_reported_percentage": self._reported_fan_percentage(),
+            "fan_rpm_alert_active": self._fan_rpm_alert_active,
             "fan_breeze_active": breeze_active,
             "reason": reason,
             "heater_reason": heater_reason,
@@ -603,6 +628,52 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         if value is None or not 0 <= value <= 100:
             return None
         return value
+
+    def _fan_rpm(self) -> float | None:
+        """Read a valid nonnegative RPM value from the optional sensor."""
+        entity_id = self.settings.get(CONF_FAN_RPM_SENSOR)
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        rpm = self._number(state.state if state else None)
+        return rpm if rpm is not None and rpm >= 0 else None
+
+    async def _async_update_fan_rpm_alert(
+        self, fan_requested: bool, rpm: float | None
+    ) -> None:
+        """Create or clear the persistent notification for a stalled fan."""
+        has_rpm_sensor = bool(self.settings.get(CONF_FAN_RPM_SENSOR))
+        (
+            self._fan_zero_rpm_since,
+            alert_due,
+            clear_alert,
+        ) = fan_rpm_alert_state(
+            fan_requested and has_rpm_sensor,
+            rpm if has_rpm_sensor else None,
+            self._fan_zero_rpm_since,
+            monotonic(),
+            FAN_RPM_ALERT_DELAY_SECONDS,
+        )
+        if alert_due:
+            if not self._fan_rpm_alert_active:
+                persistent_notification.async_create(
+                    self.hass,
+                    (
+                        f"{self.settings[CONF_FAN_RPM_SENSOR]} has reported 0 RPM "
+                        f"for at least {FAN_RPM_ALERT_DELAY_SECONDS} seconds while "
+                        "ventilation is commanded on. Check the fan and RPM sensor."
+                    ),
+                    title=f"{self.settings[CONF_NAME]}: Fan RPM alert",
+                    notification_id=self._fan_rpm_notification_id,
+                )
+            self._fan_rpm_alert_active = True
+        elif clear_alert:
+            if self._fan_rpm_alert_active or not self._fan_rpm_alert_initialized:
+                persistent_notification.async_dismiss(
+                    self.hass, self._fan_rpm_notification_id
+                )
+            self._fan_rpm_alert_active = False
+        self._fan_rpm_alert_initialized = True
 
     @staticmethod
     def _number(value: str | None) -> float | None:
@@ -867,3 +938,4 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         await self._set_output(CONF_MISTER, False)
         await self._set_light(self.settings[CONF_GROW_LIGHT], 0)
         await self._set_light(self.settings[CONF_RGB_LIGHT], 0)
+        await self._async_update_fan_rpm_alert(False, None)
