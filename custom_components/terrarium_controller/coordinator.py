@@ -194,6 +194,9 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             "temperature_sensor_entity": self.settings[CONF_TEMPERATURE_SENSOR],
             "humidity_sensor_entity": self.settings[CONF_HUMIDITY_SENSOR],
             "fan_rpm_sensor_entity": self.settings[CONF_FAN_RPM_SENSOR] or None,
+            "fan_rpm_sensor_configured": bool(
+                self.settings[CONF_FAN_RPM_SENSOR]
+            ),
             "fan_rpm": fan_rpm,
             "fan_rpm_sensor_valid": fan_rpm is not None,
             "temperature_target_entity": self.number_entity_ids.get(
