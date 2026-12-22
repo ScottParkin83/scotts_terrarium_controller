@@ -103,6 +103,8 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         maximum_humidity = float(self.settings[CONF_MAX_HUMIDITY])
         humidity_band = float(self.settings[CONF_HUMIDITY_HYSTERESIS])
         self.settings.setdefault(CONF_MISTER, "")
+        self.settings.setdefault(CONF_HEATER, "")
+        self.settings.setdefault(CONF_FAN, "")
         self.settings.setdefault(CONF_FAN_RPM_SENSOR, "")
         self.settings.setdefault(CONF_FAN_BREEZE_ENABLED, True)
         self.settings.setdefault(CONF_FAN_BREEZE_SPEED, 30)
@@ -352,6 +354,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             or humidity_request
             or room_temperature_demand
         )
+        fan_configured = bool(self.settings[CONF_FAN])
         fan_temperature_blocked = (
             temperature < minimum_fan_temperature and not room_temperature_demand
         )
@@ -363,7 +366,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             humidity_request,
             night_mode_active,
             room_temperature_demand,
-        )
+        ) and fan_configured
         fan_percentage: int | None = None
         breeze_active = False
         fan_supports_percentage = self._fan_supports_percentage()
@@ -400,7 +403,8 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
                 )
 
         breeze_eligible = (
-            self.settings[CONF_FAN_BREEZE_ENABLED]
+            fan_configured
+            and self.settings[CONF_FAN_BREEZE_ENABLED]
             and fan_supports_percentage
             and not fan_demand
             and not night_mode_active
@@ -430,7 +434,9 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         # ventilation does not participate in heater hysteresis.
 
         fan_reasons = []
-        if fan_temperature_blocked:
+        if not fan_configured:
+            fan_reasons.append("No fan entity is configured")
+        elif fan_temperature_blocked:
             fan_reasons.append(
                 f"temperature is below the minimum fan temperature of {minimum_fan_temperature:g} °C; fan activation is blocked"
             )
@@ -516,6 +522,10 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         else:
             heater_reason = "Temperature is in the deadband; the heater keeps its previous off state"
 
+        heater_configured = bool(self.settings[CONF_HEATER])
+        if not heater_configured:
+            heater_on = False
+            heater_reason = "No heater entity is configured"
         success = await self._set_output(CONF_HEATER, heater_on)
         success = await self._set_output(
             CONF_FAN, fan_on, percentage=fan_percentage
@@ -526,6 +536,11 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
 
         if overheating and not success:
             status, reason = "safety control error", f"Temperature reached {max_temp:g} °C; one or more configured outputs did not respond"
+        elif overheating and not fan_configured:
+            status, reason = (
+                "safety cutoff",
+                f"Temperature reached the configured {max_temp:g} °C cutoff; heat is off and no fan entity is configured",
+            )
         elif overheating:
             status, reason = "safety ventilation", f"Temperature reached the configured {max_temp:g} °C cutoff; heat is off and ventilation is on"
         elif not success:
@@ -838,7 +853,7 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         """Call the selected switch or fan service only when needed."""
         entity_id = self.settings.get(key)
         if not entity_id:
-            return key == CONF_MISTER
+            return True
         current = self.hass.states.get(entity_id)
         if current is None or current.state in ("unknown", "unavailable"):
             _LOGGER.warning("Terrarium output %s is unavailable", entity_id)

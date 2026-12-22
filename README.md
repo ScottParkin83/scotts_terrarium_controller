@@ -1,6 +1,6 @@
 # Terrarium Controller
 
-Home Assistant custom integration that automatically controls a heater, ventilation fan, optional mister, and optional scheduled grow/RGB lights. Setup and tuning use Home Assistant's graphical integration flow.
+Home Assistant custom integration that automatically controls an optional heater, optional ventilation fan, optional mister, and optional scheduled grow/RGB lights. Setup and tuning use Home Assistant's graphical integration flow.
 
 ## What it does
 
@@ -67,8 +67,8 @@ Select:
 - a temperature sensor with a Home Assistant temperature device class;
 - optionally, a room temperature sensor with a temperature device class;
 - a relative humidity sensor with a humidity device class;
-- a switch entity connected to the heater;
-- a fan entity or switch connected to ventilation;
+- optionally, a switch entity connected to the heater;
+- optionally, a fan entity or switch connected to ventilation;
 - optionally, an RPM sensor for the fan (a persistent alert is raised after 30 seconds at 0 RPM while the controller requests ventilation);
 - optionally, a fan or switch entity connected to a mister;
 - optionally, a dimmable light for the grow light and a separate RGB-capable light for daylight/moonlight;

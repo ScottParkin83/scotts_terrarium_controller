@@ -112,10 +112,10 @@ def _schema(defaults: dict) -> vol.Schema:
             required(CONF_HUMIDITY_SENSOR): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="sensor", device_class="humidity")
             ),
-            required(CONF_HEATER): selector.EntitySelector(
+            optional(CONF_HEATER): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="switch")
             ),
-            required(CONF_FAN): selector.EntitySelector(
+            optional(CONF_FAN): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["fan", "switch"])
             ),
             optional(CONF_FAN_RPM_SENSOR): selector.EntitySelector(
@@ -222,12 +222,14 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 < user_input[CONF_MAX_HUMIDITY]
             ):
                 errors["base"] = "humidity_limits_must_be_ordered"
-            elif user_input.get(CONF_MISTER) in (
-                user_input[CONF_HEATER],
-                user_input[CONF_FAN],
+            elif user_input.get(CONF_MISTER) and user_input.get(CONF_MISTER) in (
+                user_input.get(CONF_HEATER),
+                user_input.get(CONF_FAN),
             ):
                 errors["base"] = "mister_must_be_distinct"
             else:
+                user_input[CONF_HEATER] = user_input.get(CONF_HEATER) or ""
+                user_input[CONF_FAN] = user_input.get(CONF_FAN) or ""
                 user_input[CONF_MISTER] = user_input.get(CONF_MISTER) or ""
                 user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
                     user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""
@@ -256,6 +258,8 @@ class TerrariumOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             user_input[CONF_ENABLED] = defaults.get(CONF_ENABLED, True)
             user_input[CONF_NIGHT_MODE_ENABLED] = defaults.get(CONF_NIGHT_MODE_ENABLED, True)
+            user_input[CONF_HEATER] = user_input.get(CONF_HEATER) or ""
+            user_input[CONF_FAN] = user_input.get(CONF_FAN) or ""
             user_input[CONF_MISTER] = user_input.get(CONF_MISTER) or ""
             user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
                 user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""
@@ -313,9 +317,9 @@ class TerrariumOptionsFlow(config_entries.OptionsFlow):
                     data_schema=_schema(defaults),
                     errors={"base": "humidity_limits_must_be_ordered"},
                 )
-            if user_input[CONF_MISTER] in (
-                user_input[CONF_HEATER],
-                user_input[CONF_FAN],
+            if user_input.get(CONF_MISTER) and user_input[CONF_MISTER] in (
+                user_input.get(CONF_HEATER),
+                user_input.get(CONF_FAN),
             ):
                 return self.async_show_form(
                     step_id="init",
