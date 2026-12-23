@@ -85,7 +85,22 @@ function stateCombinations(count) {
   return combinations;
 }
 
-function buildActualSeries(history, valueEntity, actuators, end, colors) {
+function buildActualSeries(history, valueEntity, actuators, start, end, colors) {
+  if (!actuators.length) {
+    return [
+      {
+        name: "Actual",
+        color: colors[0],
+        data: buildSensorSeries(
+          history,
+          valueEntity,
+          "Actual",
+          start,
+          end
+        ).data,
+      },
+    ];
+  }
   const events = new Map();
   addEvents(events, normalizedStates(history[valueEntity]), "value");
   actuators.forEach((actuator, index) => {
@@ -241,6 +256,70 @@ function currentStateText(hass, entity, fallbackUnit, decimals) {
   return `Now ${value.toFixed(decimals)} ${unitOf(hass, entity, fallbackUnit)}`;
 }
 
+function rgbColor(value, fallback) {
+  if (!Array.isArray(value) || value.length !== 3) {
+    return fallback;
+  }
+  const channels = value.map(Number);
+  if (channels.some((channel) => !Number.isFinite(channel))) {
+    return fallback;
+  }
+  return channels.map((channel) => Math.max(0, Math.min(255, Math.round(channel))));
+}
+
+function rgbCss(color) {
+  return `rgb(${color.join(", ")})`;
+}
+
+function rgbHex(color) {
+  return `#${color.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function minutesOfDay(value, fallback) {
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(value || "");
+  if (!match) {
+    return fallback;
+  }
+  return Math.min(1439, Number(match[1]) * 60 + Number(match[2]));
+}
+
+function lightActualText(hass, entityId) {
+  if (!entityId) {
+    return "Not configured";
+  }
+  const state = hass.states[entityId];
+  if (!state || state.state === "unknown" || state.state === "unavailable") {
+    return "Unavailable";
+  }
+  if (state.state !== "on") {
+    return "Off";
+  }
+  const brightness = state.attributes?.brightness;
+  const percentage =
+    typeof brightness === "number" ? Math.round((brightness * 100) / 255) : null;
+  return percentage === null ? "On" : `On · ${percentage}%`;
+}
+
+function scheduledBrightness(
+  minutes,
+  dayStart,
+  dayEnd,
+  transition,
+  dayBrightness,
+  nightBrightness
+) {
+  if (minutes < dayStart || minutes >= dayEnd) {
+    return nightBrightness;
+  }
+  let progress = 1;
+  if (transition > 0 && minutes < dayStart + transition) {
+    progress = (minutes - dayStart) / transition;
+  } else if (transition > 0 && minutes >= dayEnd - transition) {
+    progress = (dayEnd - minutes) / transition;
+  }
+  return nightBrightness + (dayBrightness - nightBrightness) * progress;
+}
+
 function convertTemperature(value, fromUnit, toUnit) {
   if (fromUnit === toUnit) {
     return value;
@@ -390,8 +469,6 @@ class TerrariumConditionHistoryCard extends HTMLElement {
         "temperature_target_entity",
         "humidity_entity",
         "humidity_target_entity",
-        "heater_entity",
-        "fan_entity",
       ];
       for (const key of required) {
         if (typeof config[key] !== "string" || !config[key]) {
@@ -463,7 +540,7 @@ class TerrariumConditionHistoryCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 8;
+    return 10;
   }
 
   _renderShell() {
@@ -540,6 +617,135 @@ class TerrariumConditionHistoryCard extends HTMLElement {
           color: var(--secondary-text-color);
           font-size: 0.9em;
         }
+        .lighting {
+          margin: 8px 16px 0;
+          padding: 14px 18px;
+          border-radius: 18px;
+          background: var(--secondary-background-color, rgba(127, 127, 127, 0.08));
+        }
+        .lighting-heading {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px 12px;
+          font-weight: 600;
+        }
+        .lighting-phase {
+          padding: 5px 10px;
+          border: 1px solid var(--divider-color);
+          border-radius: 999px;
+          background: var(--card-background-color);
+          white-space: nowrap;
+        }
+        .light-track {
+          display: block;
+          width: 100%;
+          height: auto;
+          margin: 10px 0 0;
+          overflow: visible;
+        }
+        .light-grid {
+          stroke: var(--divider-color);
+          stroke-width: 1;
+        }
+        .light-axis-label, .light-time-label {
+          fill: var(--secondary-text-color);
+          font: 11px var(--primary-font-family, Roboto, "Noto Sans", sans-serif);
+        }
+        .grow-intensity-line, .rgb-intensity-line {
+          fill: none;
+          stroke-width: 3;
+          stroke-linejoin: round;
+          stroke-linecap: round;
+        }
+        .grow-intensity-line { stroke: #e6a23c; }
+        .rgb-intensity-line { stroke: #398be0; }
+        .light-current-line {
+          stroke: var(--primary-text-color);
+          stroke-width: 1.5;
+          stroke-dasharray: 4 4;
+          opacity: 0.75;
+        }
+        .light-current-dot {
+          stroke: var(--card-background-color);
+          stroke-width: 3;
+        }
+        .light-spectrum {
+          position: relative;
+          height: 10px;
+          margin: 0 2px 4px;
+          border-radius: 999px;
+        }
+        .spectrum-marker {
+          position: absolute;
+          top: 50%;
+          width: 12px;
+          height: 12px;
+          border: 2px solid var(--card-background-color);
+          border-radius: 50%;
+          box-shadow: 0 0 0 1px var(--primary-text-color);
+          transform: translate(-50%, -50%);
+        }
+        .light-legend {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px 16px;
+          color: var(--secondary-text-color);
+          font-size: 0.85em;
+        }
+        .legend-sample {
+          display: inline-block;
+          width: 17px;
+          margin-right: 5px;
+          border-top: 3px solid;
+          vertical-align: 3px;
+        }
+        .light-marker {
+          position: absolute;
+          top: 50%;
+          left: 0;
+          width: 14px;
+          height: 14px;
+          border: 2px solid var(--card-background-color);
+          border-radius: 50%;
+          background: var(--primary-text-color);
+          box-shadow: 0 0 0 1px var(--primary-text-color);
+          transform: translate(-50%, -50%);
+        }
+        .light-times, .light-readout {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: space-between;
+          gap: 6px 14px;
+          color: var(--secondary-text-color);
+          font-size: 0.9em;
+          line-height: 1.5;
+        }
+        .light-times {
+          position: relative;
+          display: block;
+          height: 1.5em;
+        }
+        .light-times span {
+          position: absolute;
+          white-space: nowrap;
+          transform: translateX(-50%);
+        }
+        .light-times .midnight-start { left: 0; transform: none; }
+        .light-times .day-start { left: 25%; }
+        .light-times .day-end { left: 75%; }
+        .light-times .midnight-end { right: 0; transform: none; }
+        .light-readout { margin-top: 8px; }
+        .light-color-swatch {
+          display: inline-block;
+          width: 12px;
+          height: 12px;
+          margin-right: 5px;
+          border: 1px solid var(--divider-color);
+          border-radius: 50%;
+          vertical-align: -1px;
+        }
         .chart { padding: 0 4px 4px; }
         .error { padding: 12px 16px; color: var(--error-color); white-space: pre-wrap; }
         .hidden { display: none; }
@@ -554,6 +760,48 @@ class TerrariumConditionHistoryCard extends HTMLElement {
           </div>
           <div class="fan-reason"></div>
           <div class="fan-reported"></div>
+        </section>
+        <section class="lighting" aria-live="polite">
+          <div class="lighting-heading">
+            <span>Lighting cycle</span>
+            <span class="lighting-phase"></span>
+          </div>
+          <svg class="light-track" viewBox="0 0 600 170" role="img" aria-label="Daily light intensity and color schedule">
+            <g class="light-grid">
+              <line x1="42" y1="18" x2="580" y2="18"></line>
+              <line x1="42" y1="80" x2="580" y2="80"></line>
+              <line x1="42" y1="142" x2="580" y2="142"></line>
+            </g>
+            <g class="light-axis-label">
+              <text x="3" y="22">100%</text>
+              <text x="10" y="84">50%</text>
+              <text x="27" y="146">0%</text>
+            </g>
+            <path class="grow-intensity-line"></path>
+            <path class="rgb-intensity-line"></path>
+            <line class="light-current-line" y1="15" y2="152"></line>
+            <circle class="light-current-dot" r="6"></circle>
+            <g class="light-time-label">
+              <text class="midnight-label" y="166" text-anchor="start">00:00</text>
+              <text class="day-start-label" y="166" text-anchor="middle"></text>
+              <text class="midday-label" y="166" text-anchor="middle">12:00</text>
+              <text class="day-end-label" y="166" text-anchor="middle"></text>
+              <text class="midnight-end-label" y="166" text-anchor="end">24:00</text>
+            </g>
+          </svg>
+          <div class="light-spectrum" role="img" aria-label="RGB color schedule">
+            <span class="spectrum-marker"></span>
+          </div>
+          <div class="light-legend">
+            <span><i class="legend-sample" style="border-color:#e6a23c"></i>Grow intensity</span>
+            <span><i class="legend-sample" style="border-color:#398be0"></i>RGB intensity</span>
+            <span>Color band · moonlight → sunrise → daylight → sunset</span>
+          </div>
+          <div class="light-readout">
+            <span class="grow-light-readout"></span>
+            <span class="rgb-light-readout"></span>
+          </div>
+          <div class="light-readout light-control-status"></div>
         </section>
         <div class="charts">
           <section class="chart-panel">
@@ -588,6 +836,35 @@ class TerrariumConditionHistoryCard extends HTMLElement {
     this._fanStateElement = this.shadowRoot.querySelector(".fan-state");
     this._fanReasonElement = this.shadowRoot.querySelector(".fan-reason");
     this._fanReportedElement = this.shadowRoot.querySelector(".fan-reported");
+    this._lightTrackElement = this.shadowRoot.querySelector(".light-track");
+    this._lightSpectrumElement =
+      this.shadowRoot.querySelector(".light-spectrum");
+    this._spectrumMarkerElement =
+      this.shadowRoot.querySelector(".spectrum-marker");
+    this._growIntensityElement =
+      this.shadowRoot.querySelector(".grow-intensity-line");
+    this._rgbIntensityElement =
+      this.shadowRoot.querySelector(".rgb-intensity-line");
+    this._lightCurrentLineElement =
+      this.shadowRoot.querySelector(".light-current-line");
+    this._lightCurrentDotElement =
+      this.shadowRoot.querySelector(".light-current-dot");
+    this._dayStartLabelElement =
+      this.shadowRoot.querySelector(".day-start-label");
+    this._dayEndLabelElement =
+      this.shadowRoot.querySelector(".day-end-label");
+    this._middayLabelElement = this.shadowRoot.querySelector(".midday-label");
+    this._midnightLabelElement =
+      this.shadowRoot.querySelector(".midnight-label");
+    this._midnightEndLabelElement =
+      this.shadowRoot.querySelector(".midnight-end-label");
+    this._lightingPhaseElement = this.shadowRoot.querySelector(".lighting-phase");
+    this._growLightReadoutElement =
+      this.shadowRoot.querySelector(".grow-light-readout");
+    this._rgbLightReadoutElement =
+      this.shadowRoot.querySelector(".rgb-light-readout");
+    this._lightControlStatusElement =
+      this.shadowRoot.querySelector(".light-control-status");
     this._updateCurrentValues();
   }
 
@@ -624,7 +901,7 @@ class TerrariumConditionHistoryCard extends HTMLElement {
         settings.humidity_target_entity,
         settings.heater_entity,
         settings.fan_entity,
-      ];
+      ].filter(Boolean);
       if (settings.room_temperature_entity) {
         entityIds.push(settings.room_temperature_entity);
       }
@@ -651,9 +928,14 @@ class TerrariumConditionHistoryCard extends HTMLElement {
         history,
         settings.temperature_entity,
         [
-          { entity: settings.heater_entity, name: "heater" },
-          { entity: settings.fan_entity, name: "fan" },
+          ...(settings.heater_entity
+            ? [{ entity: settings.heater_entity, name: "heater" }]
+            : []),
+          ...(settings.fan_entity
+            ? [{ entity: settings.fan_entity, name: "fan" }]
+            : []),
         ],
+        start,
         end,
         ["#8e24aa", "#e53935", "#ef6c00", "#1976d2"]
       );
@@ -689,9 +971,9 @@ class TerrariumConditionHistoryCard extends HTMLElement {
         );
       }
 
-      const humidityActuators = [
-        { entity: settings.fan_entity, name: "fan" },
-      ];
+      const humidityActuators = settings.fan_entity
+        ? [{ entity: settings.fan_entity, name: "fan" }]
+        : [];
       let humidityColors = ["#ef6c00", "#00897b"];
       if (settings.mister_entity) {
         humidityActuators.push({
@@ -704,6 +986,7 @@ class TerrariumConditionHistoryCard extends HTMLElement {
         history,
         settings.humidity_entity,
         humidityActuators,
+        start,
         end,
         humidityColors
       );
@@ -858,6 +1141,169 @@ class TerrariumConditionHistoryCard extends HTMLElement {
               : "off"
           }`
         : "";
+    this._updateLightingDisplay(attributes);
+  }
+
+  _updateLightingDisplay(attributes) {
+    if (!this._lightTrackElement) {
+      return;
+    }
+    const moonlight = rgbColor(attributes.rgb_moonlight_color, [0, 102, 255]);
+    const sunrise = rgbColor(attributes.rgb_sunrise_color, [255, 150, 80]);
+    const daylight = rgbColor(attributes.rgb_daylight_color, [255, 235, 210]);
+    const sunset = rgbColor(attributes.rgb_sunset_color, [255, 105, 45]);
+    const dayStart = minutesOfDay(attributes.light_day_start, 360);
+    const dayEnd = minutesOfDay(attributes.light_day_end, 1200);
+    const configuredTransition = Math.max(
+      0,
+      Number(attributes.light_transition_minutes) || 0
+    );
+    const transition = Math.min(
+      configuredTransition,
+      Math.max(0, (dayEnd - dayStart) / 2)
+    );
+    const dawnEnd = Math.min(dayEnd, dayStart + transition);
+    const duskStart = Math.max(dayStart, dayEnd - transition);
+    const midpoint = (dayStart + dayEnd) / 2;
+    const stop = (minutes) => `${(minutes / 1440) * 100}%`;
+    this._lightSpectrumElement.style.background = `linear-gradient(90deg, ${rgbCss(
+      moonlight
+    )} 0%, ${rgbCss(moonlight)} ${stop(dayStart)}, ${rgbCss(
+      sunrise
+    )} ${stop(dawnEnd)}, ${rgbCss(daylight)} ${stop(midpoint)}, ${rgbCss(
+      sunset
+    )} ${stop(duskStart)}, ${rgbCss(moonlight)} ${stop(dayEnd)}, ${rgbCss(
+      moonlight
+    )} 100%)`;
+    const chartX = (minutes) => 42 + (minutes / 1440) * 538;
+    const chartY = (intensity) => 142 - (intensity / 100) * 124;
+    const growBrightness = Math.max(
+      0,
+      Number(attributes.grow_light_day_brightness) || 0
+    );
+    const rgbBrightness = Math.max(
+      0,
+      Number(attributes.rgb_light_day_brightness) || 0
+    );
+    const moonBrightness = Math.max(
+      0,
+      Number(attributes.rgb_moonlight_brightness) || 0
+    );
+    const growPoints = [];
+    const rgbPoints = [];
+    for (let minutes = 0; minutes <= 1440; minutes += 15) {
+      growPoints.push(
+        `${chartX(minutes)},${chartY(
+          scheduledBrightness(
+            minutes,
+            dayStart,
+            dayEnd,
+            transition,
+            growBrightness,
+            0
+          )
+        )}`
+      );
+      rgbPoints.push(
+        `${chartX(minutes)},${chartY(
+          scheduledBrightness(
+            minutes,
+            dayStart,
+            dayEnd,
+            transition,
+            rgbBrightness,
+            moonBrightness
+          )
+        )}`
+      );
+    }
+    this._growIntensityElement.setAttribute("d", `M ${growPoints.join(" L ")}`);
+    this._rgbIntensityElement.setAttribute("d", `M ${rgbPoints.join(" L ")}`);
+    this._growIntensityElement.style.display = attributes.grow_light_entity
+      ? ""
+      : "none";
+    this._rgbIntensityElement.style.display = attributes.rgb_light_entity
+      ? ""
+      : "none";
+    const dayStartText = attributes.light_day_start || "06:00";
+    const dayEndText = attributes.light_day_end || "20:00";
+    this._dayStartLabelElement.textContent = dayStartText.slice(0, 5);
+    this._dayStartLabelElement.setAttribute("x", chartX(dayStart));
+    this._dayEndLabelElement.textContent = dayEndText.slice(0, 5);
+    this._dayEndLabelElement.setAttribute("x", chartX(dayEnd));
+    this._middayLabelElement.setAttribute("x", chartX(720));
+    this._midnightLabelElement.setAttribute("x", chartX(0));
+    this._midnightEndLabelElement.setAttribute("x", chartX(1440));
+
+    const now = new Date();
+    const currentTime =
+      attributes.light_cycle_current_time ||
+      now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const currentMinutes = minutesOfDay(
+      currentTime,
+      now.getHours() * 60 + now.getMinutes()
+    );
+    const phase = attributes.light_cycle_phase || "unavailable";
+    const phaseLabels = {
+      dawn: "Sunrise",
+      day: "Daylight",
+      dusk: "Sunset",
+      moonlight: "Moonlight",
+      paused: "Paused",
+    };
+    this._lightingPhaseElement.textContent = `${
+      phaseLabels[phase] || phase
+    } · ${currentTime.slice(0, 5)}`;
+
+    const growEntity = attributes.grow_light_entity || "";
+    const rgbEntity = attributes.rgb_light_entity || "";
+    const growRequested = attributes.grow_light_requested_brightness;
+    const rgbRequested = attributes.rgb_light_requested_brightness;
+    const requestedColor = rgbColor(attributes.rgb_light_requested_color, moonlight);
+    const selectedIntensity = rgbEntity
+      ? Number(rgbRequested) || 0
+      : Number(growRequested) || 0;
+    const currentX = chartX(currentMinutes);
+    const currentY = chartY(selectedIntensity);
+    this._lightCurrentLineElement.setAttribute("x1", currentX);
+    this._lightCurrentLineElement.setAttribute("x2", currentX);
+    this._lightCurrentDotElement.setAttribute("cx", currentX);
+    this._lightCurrentDotElement.setAttribute("cy", currentY);
+    this._lightCurrentDotElement.setAttribute("fill", rgbCss(requestedColor));
+    this._spectrumMarkerElement.style.left = `${
+      (currentMinutes / 1440) * 100
+    }%`;
+    this._spectrumMarkerElement.style.backgroundColor = rgbCss(requestedColor);
+    this._growLightReadoutElement.textContent = growEntity
+      ? `Grow light · ${growRequested ?? 0}% requested · ${lightActualText(
+          this._hass,
+          growEntity
+        )}`
+      : "Grow light · Not configured";
+    this._rgbLightReadoutElement.innerHTML = "";
+    if (rgbEntity) {
+      const swatch = document.createElement("span");
+      swatch.className = "light-color-swatch";
+      swatch.style.backgroundColor = rgbCss(requestedColor);
+      swatch.setAttribute("aria-label", `Requested RGB color ${rgbHex(requestedColor)}`);
+      this._rgbLightReadoutElement.append(
+        document.createTextNode(
+          `RGB light · ${rgbRequested ?? 0}% requested · ${lightActualText(
+            this._hass,
+            rgbEntity
+          )} · ${rgbHex(requestedColor)} `
+        ),
+        swatch
+      );
+    } else {
+      this._rgbLightReadoutElement.textContent = "RGB light · Not configured";
+    }
+    this._lightControlStatusElement.textContent =
+      attributes.light_control_success === false
+        ? "Light control issue · Check selected entities and Home Assistant logs"
+        : attributes.light_control_success === true
+          ? "Light control responding"
+          : "Light control status unavailable";
   }
 
   _resolvedSettings() {
@@ -885,8 +1331,6 @@ class TerrariumConditionHistoryCard extends HTMLElement {
       "temperature_target_entity",
       "humidity_entity",
       "humidity_target_entity",
-      "heater_entity",
-      "fan_entity",
     ].filter((key) => typeof settings[key] !== "string" || !settings[key]);
     if (missing.length) {
       throw new Error(

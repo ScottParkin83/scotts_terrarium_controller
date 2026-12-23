@@ -36,18 +36,26 @@ class LightControlTests(unittest.TestCase):
 
     def test_dawn_ramps_grow_light_and_rgb_from_moonlight(self) -> None:
         self.assertEqual(self.values_at(6, 0), (0, 5, (0, 102, 255), "dawn"))
-        self.assertEqual(self.values_at(6, 15), (50, 52, (128, 158, 212), "dawn"))
+        self.assertEqual(self.values_at(6, 15), (50, 52, (128, 126, 168), "dawn"))
 
-    def test_daytime_uses_full_grow_light_and_warm_rgb(self) -> None:
+    def test_daytime_color_moves_from_sunrise_through_daylight_to_sunset(self) -> None:
         self.assertEqual(
-            self.values_at(12, 0),
-            (100, 100, (255, 214, 170), "day"),
+            self.values_at(9, 45),
+            (100, 100, (255, 192, 145), "day"),
+        )
+        self.assertEqual(
+            self.values_at(13, 0),
+            (100, 100, (255, 235, 210), "day"),
+        )
+        self.assertEqual(
+            self.values_at(16, 15),
+            (100, 100, (255, 170, 128), "day"),
         )
 
     def test_dusk_ramps_back_to_night_moonlight(self) -> None:
         self.assertEqual(
             self.values_at(19, 45),
-            (50, 52, (128, 158, 212), "dusk"),
+            (50, 52, (128, 104, 150), "dusk"),
         )
         self.assertEqual(
             self.values_at(20, 0),
@@ -79,13 +87,13 @@ class LightControlTests(unittest.TestCase):
                 5,
                 (24, 48, 96),
             ),
-            (50, 52, (140, 131, 133), "dawn"),
+            (50, 52, (140, 99, 88), "dawn"),
         )
 
     def test_zero_transition_switches_directly_to_day(self) -> None:
         self.assertEqual(
             light_cycle_values(time(6), time(6), time(20), 0, 80, 60, 5),
-            (80, 60, (255, 214, 170), "day"),
+            (80, 60, (255, 150, 80), "day"),
         )
 
 

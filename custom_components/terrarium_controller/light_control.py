@@ -4,7 +4,9 @@ from collections.abc import Sequence
 from datetime import time
 
 
-DAYLIGHT_RGB = (255, 214, 170)
+SUNRISE_RGB = (255, 150, 80)
+DAYLIGHT_RGB = (255, 235, 210)
+SUNSET_RGB = (255, 105, 45)
 MOONLIGHT_RGB = (0, 102, 255)
 
 
@@ -17,6 +19,9 @@ def light_cycle_values(
     rgb_day_brightness: int,
     moonlight_brightness: int,
     moonlight_color: Sequence[int] = MOONLIGHT_RGB,
+    sunrise_color: Sequence[int] = SUNRISE_RGB,
+    daylight_color: Sequence[int] = DAYLIGHT_RGB,
+    sunset_color: Sequence[int] = SUNSET_RGB,
 ) -> tuple[int, int, tuple[int, int, int], str]:
     """Return grow/RGB brightness, RGB color, and the current cycle phase."""
     current_minutes = (
@@ -51,9 +56,45 @@ def light_cycle_values(
         moonlight_brightness
         + (rgb_day_brightness - moonlight_brightness) * progress
     )
-    rgb_color = (
-        round(moonlight_color[0] + (DAYLIGHT_RGB[0] - moonlight_color[0]) * progress),
-        round(moonlight_color[1] + (DAYLIGHT_RGB[1] - moonlight_color[1]) * progress),
-        round(moonlight_color[2] + (DAYLIGHT_RGB[2] - moonlight_color[2]) * progress),
-    )
+    if phase == "moonlight":
+        rgb_color = (
+            moonlight_color[0],
+            moonlight_color[1],
+            moonlight_color[2],
+        )
+    else:
+        dawn_end = start_minutes + transition
+        midpoint = (start_minutes + end_minutes) / 2
+        dusk_start = end_minutes - transition
+        if transition > 0 and current_minutes < dawn_end:
+            start_color, end_color = moonlight_color, sunrise_color
+            color_progress = (current_minutes - start_minutes) / transition
+        elif current_minutes < midpoint:
+            start_color, end_color = sunrise_color, daylight_color
+            color_progress = (current_minutes - dawn_end) / max(
+                1, midpoint - dawn_end
+            )
+        elif transition > 0 and current_minutes >= dusk_start:
+            start_color, end_color = sunset_color, moonlight_color
+            color_progress = (current_minutes - dusk_start) / transition
+        else:
+            start_color, end_color = daylight_color, sunset_color
+            color_progress = (current_minutes - midpoint) / max(
+                1, dusk_start - midpoint
+            )
+        color_progress = min(1.0, max(0.0, color_progress))
+        red = round(
+            start_color[0] + (end_color[0] - start_color[0]) * color_progress
+        )
+        green = round(
+            start_color[1] + (end_color[1] - start_color[1]) * color_progress
+        )
+        blue = round(
+            start_color[2] + (end_color[2] - start_color[2]) * color_progress
+        )
+        rgb_color = (
+            red,
+            green,
+            blue,
+        )
     return grow_brightness, rgb_brightness, rgb_color, phase

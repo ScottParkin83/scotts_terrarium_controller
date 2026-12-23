@@ -47,8 +47,11 @@ from .const import (
     CONF_ROOM_TEMPERATURE_SENSOR,
     CONF_RGB_LIGHT,
     CONF_RGB_LIGHT_DAY_BRIGHTNESS,
+    CONF_RGB_DAYLIGHT_COLOR,
     CONF_RGB_MOONLIGHT_BRIGHTNESS,
     CONF_RGB_MOONLIGHT_COLOR,
+    CONF_RGB_SUNRISE_COLOR,
+    CONF_RGB_SUNSET_COLOR,
     CONF_TEMPERATURE_HYSTERESIS,
     CONF_TEMPERATURE_SENSOR,
     CONF_TARGET_TEMPERATURE,
@@ -64,7 +67,13 @@ from .fan_control import (
     should_run_fan,
 )
 from .humidity_control import should_run_mister
-from .light_control import MOONLIGHT_RGB, light_cycle_values
+from .light_control import (
+    DAYLIGHT_RGB,
+    MOONLIGHT_RGB,
+    SUNRISE_RGB,
+    SUNSET_RGB,
+    light_cycle_values,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -121,6 +130,9 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         self.settings.setdefault(CONF_RGB_LIGHT_DAY_BRIGHTNESS, 100)
         self.settings.setdefault(CONF_RGB_MOONLIGHT_BRIGHTNESS, 5)
         self.settings.setdefault(CONF_RGB_MOONLIGHT_COLOR, list(MOONLIGHT_RGB))
+        self.settings.setdefault(CONF_RGB_SUNRISE_COLOR, list(SUNRISE_RGB))
+        self.settings.setdefault(CONF_RGB_DAYLIGHT_COLOR, list(DAYLIGHT_RGB))
+        self.settings.setdefault(CONF_RGB_SUNSET_COLOR, list(SUNSET_RGB))
         self.settings.setdefault(
             CONF_MIN_HUMIDITY, max(0.0, maximum_humidity - humidity_band)
         )
@@ -163,6 +175,9 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             int(self.settings[CONF_RGB_LIGHT_DAY_BRIGHTNESS]),
             int(self.settings[CONF_RGB_MOONLIGHT_BRIGHTNESS]),
             self.settings[CONF_RGB_MOONLIGHT_COLOR],
+            self.settings[CONF_RGB_SUNRISE_COLOR],
+            self.settings[CONF_RGB_DAYLIGHT_COLOR],
+            self.settings[CONF_RGB_SUNSET_COLOR],
         )
         if self.enabled:
             light_success = await self._set_scheduled_lights(
@@ -229,9 +244,22 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
                 else None
             ),
             "rgb_moonlight_color": self.settings[CONF_RGB_MOONLIGHT_COLOR],
+            "grow_light_day_brightness": int(
+                self.settings[CONF_GROW_LIGHT_DAY_BRIGHTNESS]
+            ),
+            "rgb_light_day_brightness": int(
+                self.settings[CONF_RGB_LIGHT_DAY_BRIGHTNESS]
+            ),
+            "rgb_moonlight_brightness": int(
+                self.settings[CONF_RGB_MOONLIGHT_BRIGHTNESS]
+            ),
+            "rgb_sunrise_color": self.settings[CONF_RGB_SUNRISE_COLOR],
+            "rgb_daylight_color": self.settings[CONF_RGB_DAYLIGHT_COLOR],
+            "rgb_sunset_color": self.settings[CONF_RGB_SUNSET_COLOR],
             "light_control_success": light_success,
             "light_day_start": self.settings[CONF_LIGHT_DAY_START],
             "light_day_end": self.settings[CONF_LIGHT_DAY_END],
+            "light_cycle_current_time": local_time.isoformat(timespec="minutes"),
             "light_transition_minutes": self.settings[
                 CONF_LIGHT_TRANSITION_MINUTES
             ],

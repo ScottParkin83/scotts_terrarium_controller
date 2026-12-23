@@ -40,15 +40,18 @@ from .const import (
     CONF_ROOM_TEMPERATURE_SENSOR,
     CONF_RGB_LIGHT,
     CONF_RGB_LIGHT_DAY_BRIGHTNESS,
+    CONF_RGB_DAYLIGHT_COLOR,
     CONF_RGB_MOONLIGHT_BRIGHTNESS,
     CONF_RGB_MOONLIGHT_COLOR,
+    CONF_RGB_SUNRISE_COLOR,
+    CONF_RGB_SUNSET_COLOR,
     CONF_TEMPERATURE_HYSTERESIS,
     CONF_TEMPERATURE_SENSOR,
     CONF_TARGET_TEMPERATURE,
     CONF_TARGET_HUMIDITY,
     DOMAIN,
 )
-from .light_control import MOONLIGHT_RGB
+from .light_control import DAYLIGHT_RGB, MOONLIGHT_RGB, SUNRISE_RGB, SUNSET_RGB
 
 
 def _light_schedule_error(user_input: dict) -> str | None:
@@ -158,6 +161,15 @@ def _schema(defaults: dict) -> vol.Schema:
                 selector.NumberSelectorConfig(min=0, max=30, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)
             ),
             required(CONF_RGB_MOONLIGHT_COLOR, list(MOONLIGHT_RGB)): (
+                selector.ColorRGBSelector()
+            ),
+            required(CONF_RGB_SUNRISE_COLOR, list(SUNRISE_RGB)): (
+                selector.ColorRGBSelector()
+            ),
+            required(CONF_RGB_DAYLIGHT_COLOR, list(DAYLIGHT_RGB)): (
+                selector.ColorRGBSelector()
+            ),
+            required(CONF_RGB_SUNSET_COLOR, list(SUNSET_RGB)): (
                 selector.ColorRGBSelector()
             ),
             vol.Optional(CONF_MISTER): selector.EntitySelector(
