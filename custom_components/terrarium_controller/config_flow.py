@@ -41,6 +41,7 @@ from .const import (
     CONF_RGB_LIGHT,
     CONF_RGB_LIGHT_DAY_BRIGHTNESS,
     CONF_RGB_DAYLIGHT_COLOR,
+    CONF_RGB_COLOR_WAYPOINTS,
     CONF_RGB_MOONLIGHT_BRIGHTNESS,
     CONF_RGB_MOONLIGHT_COLOR,
     CONF_RGB_SUNRISE_COLOR,
@@ -51,7 +52,13 @@ from .const import (
     CONF_TARGET_HUMIDITY,
     DOMAIN,
 )
-from .light_control import DAYLIGHT_RGB, MOONLIGHT_RGB, SUNRISE_RGB, SUNSET_RGB
+from .light_control import (
+    DAYLIGHT_RGB,
+    MOONLIGHT_RGB,
+    SUNRISE_RGB,
+    SUNSET_RGB,
+    parse_rgb_color_waypoints,
+)
 
 
 def _light_schedule_error(user_input: dict) -> str | None:
@@ -72,6 +79,14 @@ def _light_schedule_error(user_input: dict) -> str | None:
     transition = user_input[CONF_LIGHT_TRANSITION_MINUTES]
     if transition > 0 and transition * 2 >= day_minutes:
         return "light_ramp_too_long"
+    try:
+        parse_rgb_color_waypoints(
+            user_input.get(CONF_RGB_COLOR_WAYPOINTS, ""),
+            start,
+            end,
+        )
+    except ValueError:
+        return "rgb_color_waypoints_invalid"
     return None
 
 
@@ -172,6 +187,7 @@ def _schema(defaults: dict) -> vol.Schema:
             required(CONF_RGB_SUNSET_COLOR, list(SUNSET_RGB)): (
                 selector.ColorRGBSelector()
             ),
+            required(CONF_RGB_COLOR_WAYPOINTS, ""): selector.TextSelector(),
             vol.Optional(CONF_MISTER): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["fan", "switch"])
             ),
@@ -242,6 +258,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 user_input[CONF_HEATER] = user_input.get(CONF_HEATER) or ""
                 user_input[CONF_FAN] = user_input.get(CONF_FAN) or ""
+                user_input[CONF_RGB_COLOR_WAYPOINTS] = (
+                    user_input.get(CONF_RGB_COLOR_WAYPOINTS) or ""
+                )
                 user_input[CONF_MISTER] = user_input.get(CONF_MISTER) or ""
                 user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
                     user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""
@@ -272,6 +291,9 @@ class TerrariumOptionsFlow(config_entries.OptionsFlow):
             user_input[CONF_NIGHT_MODE_ENABLED] = defaults.get(CONF_NIGHT_MODE_ENABLED, True)
             user_input[CONF_HEATER] = user_input.get(CONF_HEATER) or ""
             user_input[CONF_FAN] = user_input.get(CONF_FAN) or ""
+            user_input[CONF_RGB_COLOR_WAYPOINTS] = (
+                user_input.get(CONF_RGB_COLOR_WAYPOINTS) or ""
+            )
             user_input[CONF_MISTER] = user_input.get(CONF_MISTER) or ""
             user_input[CONF_ROOM_TEMPERATURE_SENSOR] = (
                 user_input.get(CONF_ROOM_TEMPERATURE_SENSOR) or ""

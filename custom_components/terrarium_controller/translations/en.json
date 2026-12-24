@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up terrarium control",
-        "description": "Choose your sensors and devices, then set temperature and humidity limits. Speed-capable fans can provide occasional breezes and ramp up with temperature or humidity demand. Optionally select an RPM sensor to receive a persistent alert if the fan is requested on but remains at 0 RPM for 30 seconds; the alert clears when RPM rises or the fan is no longer requested. Optional grow and RGB lights follow a configurable sunrise/daylight/sunset/moonlight schedule; set RGB colors for each phase and daytime brightnesses. The terrarium card shows the current phase, requested brightness and color, and actual light state. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. The lower heating threshold is target minus deadband; below it, the heater stays on even if ventilation is running. Set local-time night mode hours to suppress ventilation; the maximum-temperature safety cutoff can still run the fan. Control starts automatically after setup. The fan can lower excess humidity but cannot add moisture.",
+        "description": "Choose your sensors and devices, then set temperature and humidity limits. Speed-capable fans can provide occasional breezes and ramp up with temperature or humidity demand. Optionally select an RPM sensor to receive a persistent alert if the fan is requested on but remains at 0 RPM for 30 seconds; the alert clears when RPM rises or the fan is no longer requested. Optional grow and RGB lights follow a configurable sunrise/daylight/sunset/moonlight schedule. Set RGB colors for each phase and add custom timed color stops using HH:MM=#RRGGBB, separated by commas and ordered within the daytime schedule. The terrarium card previews the curve and marks the current position. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. The lower heating threshold is target minus deadband; below it, the heater stays on even if ventilation is running. Set local-time night mode hours to suppress ventilation; the maximum-temperature safety cutoff can still run the fan. Control starts automatically after setup. The fan can lower excess humidity but cannot add moisture.",
         "data": {
           "name": "Terrarium name",
           "temperature_sensor": "Temperature sensor",
@@ -30,6 +30,7 @@
           "rgb_sunrise_color": "RGB sunrise color",
           "rgb_daylight_color": "RGB daytime color",
           "rgb_sunset_color": "RGB sunset color",
+          "rgb_color_waypoints": "Extra RGB color stops (e.g. 09:00=#FFB478, 15:00=#FFE8C8)",
           "mister": "Optional mister device",
           "target_temperature": "Target temperature (°C)",
           "temperature_hysteresis": "Temperature deadband (°C)",
@@ -54,6 +55,7 @@
         "light_day_times_must_be_ordered": "The light day start time must be earlier than its end time.",
         "light_ramp_too_long": "The dawn and dusk ramps overlap; shorten the transition or lengthen the daytime period.",
         "light_entities_must_be_distinct": "The grow light and RGB light must be different entities.",
+        "rgb_color_waypoints_invalid": "RGB color stops must use ordered HH:MM=#RRGGBB entries within the daytime schedule, separated by commas.",
         "mister_must_be_distinct": "The mister must be a different entity from the heater and fan."
     }
   },
@@ -61,7 +63,7 @@
     "step": {
       "init": {
         "title": "Terrarium control settings",
-        "description": "Update entity selections, control thresholds, breeze timing and speed, RGB sunrise/daylight/sunset/moonlight colors, and local-time schedules. The terrarium card shows the current light phase, requested brightness/color, and actual light state. Speed-capable fans ramp with temperature or humidity demand. An optional fan RPM sensor provides a persistent alert if the fan is requested on but remains at 0 RPM for 30 seconds; the alert clears when RPM rises or the fan is no longer requested. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. Night mode suppresses ventilation except at the maximum-temperature safety cutoff. Changes take effect immediately.",
+        "description": "Update entity selections, control thresholds, breeze timing and speed, RGB phase colors, custom timed color stops, and local-time schedules. Add color stops as HH:MM=#RRGGBB, separated by commas and ordered within the daytime schedule; the terrarium card previews the curve and marks the current position. Speed-capable fans ramp with temperature or humidity demand. An optional fan RPM sensor provides a persistent alert if the fan is requested on but remains at 0 RPM for 30 seconds; the alert clears when RPM rises or the fan is no longer requested. An optional room temperature sensor can start ventilation earlier when the room is warmer than the terrarium, and allow humidity ventilation below the minimum fan temperature. Night mode suppresses ventilation except at the maximum-temperature safety cutoff. Changes take effect immediately.",
         "data": {
           "name": "Terrarium name",
           "temperature_sensor": "Temperature sensor",
@@ -88,6 +90,7 @@
           "rgb_sunrise_color": "RGB sunrise color",
           "rgb_daylight_color": "RGB daytime color",
           "rgb_sunset_color": "RGB sunset color",
+          "rgb_color_waypoints": "Extra RGB color stops (e.g. 09:00=#FFB478, 15:00=#FFE8C8)",
           "mister": "Optional mister device",
           "target_temperature": "Target temperature (°C)",
           "temperature_hysteresis": "Temperature deadband (°C)",
@@ -112,6 +115,7 @@
         "light_day_times_must_be_ordered": "The light day start time must be earlier than its end time.",
         "light_ramp_too_long": "The dawn and dusk ramps overlap; shorten the transition or lengthen the daytime period.",
         "light_entities_must_be_distinct": "The grow light and RGB light must be different entities.",
+        "rgb_color_waypoints_invalid": "RGB color stops must use ordered HH:MM=#RRGGBB entries within the daytime schedule, separated by commas.",
         "mister_must_be_distinct": "The mister must be a different entity from the heater and fan."
     }
   }
