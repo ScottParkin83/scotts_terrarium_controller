@@ -320,106 +320,6 @@ function scheduledBrightness(
   return nightBrightness + (dayBrightness - nightBrightness) * progress;
 }
 
-function parseRgbColorWaypoints(value) {
-  if (typeof value !== "string" || !value.trim()) {
-    return [];
-  }
-  return value.split(",").flatMap((entry) => {
-    const match = /^(\d{1,2}):(\d{2})\s*=\s*#?([0-9a-fA-F]{6})$/.exec(
-      entry.trim()
-    );
-    if (!match) {
-      return [];
-    }
-    const minute = Number(match[1]) * 60 + Number(match[2]);
-    if (minute > 1439 || Number(match[2]) > 59) {
-      return [];
-    }
-    const hex = match[3];
-    return [
-      {
-        minute,
-        color: [
-          Number.parseInt(hex.slice(0, 2), 16),
-          Number.parseInt(hex.slice(2, 4), 16),
-          Number.parseInt(hex.slice(4, 6), 16),
-        ],
-      },
-    ];
-  });
-}
-
-function interpolateRgb(startColor, endColor, progress) {
-  return startColor.map((channel, index) =>
-    Math.round(channel + (endColor[index] - channel) * progress)
-  );
-}
-
-function daytimeRgbAt(
-  minutes,
-  dayStart,
-  dayEnd,
-  sunrise,
-  daylight,
-  sunset,
-  waypoints
-) {
-  const anchors = new Map([
-    [dayStart, sunrise],
-    [(dayStart + dayEnd) / 2, daylight],
-    [dayEnd, sunset],
-  ]);
-  for (const waypoint of waypoints) {
-    if (waypoint.minute > dayStart && waypoint.minute < dayEnd) {
-      anchors.set(waypoint.minute, waypoint.color);
-    }
-  }
-  const ordered = [...anchors.entries()].sort(
-    (left, right) => left[0] - right[0]
-  );
-  for (let index = 0; index < ordered.length - 1; index += 1) {
-    const [leftMinute, leftColor] = ordered[index];
-    const [rightMinute, rightColor] = ordered[index + 1];
-    if (minutes <= rightMinute) {
-      const progress = (minutes - leftMinute) / (rightMinute - leftMinute);
-      return interpolateRgb(leftColor, rightColor, progress);
-    }
-  }
-  return ordered[ordered.length - 1][1];
-}
-
-function scheduledRgbAt(
-  minutes,
-  dayStart,
-  dayEnd,
-  transition,
-  moonlight,
-  sunrise,
-  daylight,
-  sunset,
-  waypoints
-) {
-  if (minutes < dayStart || minutes >= dayEnd) {
-    return moonlight;
-  }
-  const dayColor = daytimeRgbAt(
-    minutes,
-    dayStart,
-    dayEnd,
-    sunrise,
-    daylight,
-    sunset,
-    waypoints
-  );
-  let progress = 1;
-  if (transition > 0 && minutes < dayStart + transition) {
-    progress = (minutes - dayStart) / transition;
-  } else if (transition > 0 && minutes >= dayEnd - transition) {
-    progress = (dayEnd - minutes) / transition;
-  }
-  return interpolateRgb(moonlight, dayColor, progress);
-}
-
 function convertTemperature(value, fromUnit, toUnit) {
   if (fromUnit === toUnit) {
     return value;
@@ -1254,7 +1154,6 @@ class TerrariumConditionHistoryCard extends HTMLElement {
     const sunset = rgbColor(attributes.rgb_sunset_color, [255, 105, 45]);
     const dayStart = minutesOfDay(attributes.light_day_start, 360);
     const dayEnd = minutesOfDay(attributes.light_day_end, 1200);
-    const waypoints = parseRgbColorWaypoints(attributes.rgb_color_waypoints);
     const configuredTransition = Math.max(
       0,
       Number(attributes.light_transition_minutes) || 0
@@ -1263,28 +1162,19 @@ class TerrariumConditionHistoryCard extends HTMLElement {
       configuredTransition,
       Math.max(0, (dayEnd - dayStart) / 2)
     );
+    const dawnEnd = Math.min(dayEnd, dayStart + transition);
+    const duskStart = Math.max(dayStart, dayEnd - transition);
+    const midpoint = (dayStart + dayEnd) / 2;
     const stop = (minutes) => `${(minutes / 1440) * 100}%`;
-    const colorStops = [];
-    for (let minutes = 0; minutes <= 1440; minutes += 15) {
-      colorStops.push(
-        `${rgbCss(
-          scheduledRgbAt(
-            minutes,
-            dayStart,
-            dayEnd,
-            transition,
-            moonlight,
-            sunrise,
-            daylight,
-            sunset,
-            waypoints
-          )
-        )} ${stop(minutes)}`
-      );
-    }
-    this._lightSpectrumElement.style.background = `linear-gradient(90deg, ${colorStops.join(
-      ", "
-    )})`;
+    this._lightSpectrumElement.style.background = `linear-gradient(90deg, ${rgbCss(
+      moonlight
+    )} 0%, ${rgbCss(moonlight)} ${stop(dayStart)}, ${rgbCss(
+      sunrise
+    )} ${stop(dawnEnd)}, ${rgbCss(daylight)} ${stop(midpoint)}, ${rgbCss(
+      sunset
+    )} ${stop(duskStart)}, ${rgbCss(moonlight)} ${stop(dayEnd)}, ${rgbCss(
+      moonlight
+    )} 100%)`;
     const chartX = (minutes) => 42 + (minutes / 1440) * 538;
     const chartY = (intensity) => 142 - (intensity / 100) * 124;
     const growBrightness = Math.max(

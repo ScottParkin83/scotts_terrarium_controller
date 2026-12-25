@@ -12,7 +12,7 @@ Home Assistant custom integration that automatically controls an optional heater
 - Optionally monitors a fan RPM sensor. If ventilation is requested while the sensor continuously reports 0 RPM for 30 seconds, Home Assistant creates a persistent notification. It clears when RPM rises above zero or ventilation is no longer requested. Unknown, unavailable, or invalid RPM readings do not trigger the alert.
 - Optionally uses a room temperature sensor to start ventilation early when the room is warmer than the terrarium (once the terrarium reaches its target), and to allow humidity-driven ventilation below the minimum fan temperature when the room is warmer.
 - Optionally runs a mister at or below a minimum humidity, then stops when the target humidity is reached; the configured maximum humidity is a safety cutoff.
-- Optionally controls a dimmable grow light and a separate RGB light on a shared local-time cycle. Grow-light and RGB brightness ramp up at dawn and down at dusk. RGB color moves through configurable sunrise, daylight, sunset, and moonlight colors; add any number of daytime color stops as ordered `HH:MM=#RRGGBB` values separated by commas. The terrarium card previews the curve and marks the current position. Defaults are 06:00–20:00 with 30-minute dawn/dusk transitions, 100% daytime brightness, and 5% moonlight.
+- Optionally controls a dimmable grow light and a separate RGB light on a shared local-time cycle. Grow-light and RGB brightness ramp up at dawn and down at dusk. RGB color moves through configurable sunrise, daylight, and sunset colors, then changes to configurable moonlight at night. Defaults are 06:00–20:00 with 30-minute dawn/dusk transitions, 100% daytime brightness, and 5% moonlight.
 - Also runs ventilation to cool when temperature rises above the upper edge of the temperature deadband.
 - Supports a configurable local-time night schedule that suppresses ordinary humidity and cooling ventilation. The maximum-temperature safety cutoff can still run the fan.
 - Controls heating independently from humidity ventilation; heating can remain on while humidity ventilation runs, except when the temperature safety cutoff or cooling demand requires it off.
@@ -76,7 +76,7 @@ Select:
 - a minimum temperature for fan operation (defaults to 18 °C and must be below the maximum safe temperature);
 - a minimum humidity to start the mister, a target humidity to stop it, a maximum humidity safety cutoff, and a separate humidity deadband for ventilation.
 - night mode start and end times (default 22:00–06:00 local time; overnight schedules are supported).
-- light-cycle day start/end (defaults 06:00–20:00), dawn/dusk transition duration (30 minutes), grow/RGB daytime brightnesses, RGB phase colors, and optional ordered `HH:MM=#RRGGBB` color stops inside the daytime schedule (for example, `09:00=#FFB478, 15:00=#FFE8C8`). Leave the stops blank to use only the sunrise/daylight/sunset colors.
+- light-cycle day start/end (defaults 06:00–20:00), dawn/dusk transition duration (30 minutes), grow/RGB daytime brightnesses, and RGB sunrise/daylight/sunset/moonlight colors.
 
 The maximum safe temperature must be above the target plus its deadband. Confirm that the selected output entities really control the intended hardware before setup. No entity IDs are built into the integration.
 

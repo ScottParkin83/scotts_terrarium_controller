@@ -48,7 +48,6 @@ from .const import (
     CONF_RGB_LIGHT,
     CONF_RGB_LIGHT_DAY_BRIGHTNESS,
     CONF_RGB_DAYLIGHT_COLOR,
-    CONF_RGB_COLOR_WAYPOINTS,
     CONF_RGB_MOONLIGHT_BRIGHTNESS,
     CONF_RGB_MOONLIGHT_COLOR,
     CONF_RGB_SUNRISE_COLOR,
@@ -74,7 +73,6 @@ from .light_control import (
     SUNRISE_RGB,
     SUNSET_RGB,
     light_cycle_values,
-    parse_rgb_color_waypoints,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -135,7 +133,6 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
         self.settings.setdefault(CONF_RGB_SUNRISE_COLOR, list(SUNRISE_RGB))
         self.settings.setdefault(CONF_RGB_DAYLIGHT_COLOR, list(DAYLIGHT_RGB))
         self.settings.setdefault(CONF_RGB_SUNSET_COLOR, list(SUNSET_RGB))
-        self.settings.setdefault(CONF_RGB_COLOR_WAYPOINTS, "")
         self.settings.setdefault(
             CONF_MIN_HUMIDITY, max(0.0, maximum_humidity - humidity_band)
         )
@@ -169,17 +166,10 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             else local_time >= night_start or local_time < night_end
         )
         night_mode_active = self.night_mode_enabled and night_schedule_active
-        day_start = time.fromisoformat(self.settings[CONF_LIGHT_DAY_START])
-        day_end = time.fromisoformat(self.settings[CONF_LIGHT_DAY_END])
-        color_waypoints = parse_rgb_color_waypoints(
-            self.settings[CONF_RGB_COLOR_WAYPOINTS],
-            day_start,
-            day_end,
-        )
         grow_brightness, rgb_brightness, rgb_color, light_phase = light_cycle_values(
             local_time,
-            day_start,
-            day_end,
+            time.fromisoformat(self.settings[CONF_LIGHT_DAY_START]),
+            time.fromisoformat(self.settings[CONF_LIGHT_DAY_END]),
             int(self.settings[CONF_LIGHT_TRANSITION_MINUTES]),
             int(self.settings[CONF_GROW_LIGHT_DAY_BRIGHTNESS]),
             int(self.settings[CONF_RGB_LIGHT_DAY_BRIGHTNESS]),
@@ -188,7 +178,6 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             self.settings[CONF_RGB_SUNRISE_COLOR],
             self.settings[CONF_RGB_DAYLIGHT_COLOR],
             self.settings[CONF_RGB_SUNSET_COLOR],
-            color_waypoints,
         )
         if self.enabled:
             light_success = await self._set_scheduled_lights(
@@ -267,7 +256,6 @@ class TerrariumCoordinator(DataUpdateCoordinator[dict]):
             "rgb_sunrise_color": self.settings[CONF_RGB_SUNRISE_COLOR],
             "rgb_daylight_color": self.settings[CONF_RGB_DAYLIGHT_COLOR],
             "rgb_sunset_color": self.settings[CONF_RGB_SUNSET_COLOR],
-            "rgb_color_waypoints": self.settings[CONF_RGB_COLOR_WAYPOINTS],
             "light_control_success": light_success,
             "light_day_start": self.settings[CONF_LIGHT_DAY_START],
             "light_day_end": self.settings[CONF_LIGHT_DAY_END],

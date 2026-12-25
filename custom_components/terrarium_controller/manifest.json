@@ -6,5 +6,5 @@
   "documentation": "https://github.com/ScottParkin83/terrarium-controller#readme",
   "issue_tracker": "https://github.com/ScottParkin83/terrarium-controller/issues",
   "iot_class": "local_polling",
-  "version": "1.0.13"
+  "version": "1.0.12"
 }
